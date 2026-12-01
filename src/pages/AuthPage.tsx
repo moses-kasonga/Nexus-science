@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { safeReturnPath } from "../lib/invitation";
 import { supabase, supabaseConfigured } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { useT } from "../lib/i18n";
 import { authText, type AuthText } from "../lib/translations";
+import { TurnstileWidget } from "../components/TurnstileWidget";
 
 type AuthFailure = { name?: unknown; code?: unknown; status?: unknown; message?: unknown };
 type AuthMode = "login" | "register" | "reset";
@@ -49,6 +50,18 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
   const retourQuery = back ? "?retour=" + encodeURIComponent(back) : "";
   const isRegister = mode === "register";
   const isReset = mode === "reset";
+  const turnstileSiteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() ?? "";
+  const captchaFlowEnabled = Boolean(turnstileSiteKey) && (!isReset || !recoveryMode);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaNonce, setCaptchaNonce] = useState(0);
+  const handleCaptchaSuccess = useCallback((token: string) => {
+    setCaptchaToken(token);
+    setError("");
+  }, []);
+  const handleCaptchaFailure = useCallback(() => {
+    setCaptchaToken(null);
+    setError(t.captcha);
+  }, [t.captcha]);
   const [recoveryMode, setRecoveryMode] = useState(() => window.location.hash.includes("type=recovery"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -90,6 +103,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         setError(t.notConfigured);
         return;
       }
+      if (captchaFlowEnabled && !captchaToken) {
+        setError(t.captchaRequired);
+        return;
+      }
       if (isReset && recoveryMode) {
         if (!passwordIsValid) { setError(t.passwordPolicy); return; }
         if (password !== confirmation) { setError(t.mismatch); return; }
@@ -107,6 +124,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
       if (isReset) {
         const { error: failure } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: window.location.origin + "/mot-de-passe-oublie",
+          ...(captchaToken ? { captchaToken } : {}),
         });
         if (failure) {
           console.error("[NEXUS auth:password-reset]", { name: failure.name, code: failure.code, status: failure.status, message: failure.message });
@@ -125,7 +143,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         const { data, error: failure } = await supabase.auth.signUp({
           email,
           password,
-          options: { data: { first_name: firstName, last_name: lastName } },
+          options: {
+            data: { first_name: firstName, last_name: lastName },
+            ...(captchaToken ? { captchaToken } : {}),
+          },
         });
         if (failure) {
           console.error("[NEXUS auth:register]", { name: failure.name, code: failure.code, status: failure.status, message: failure.message });
@@ -136,7 +157,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         if (data.session) navigate(destination, { replace: true });
         else setNotice(t.noSession);
       } else {
-        const { error: failure } = await supabase.auth.signInWithPassword({ email, password });
+        const { error: failure } = await supabase.auth.signInWithPassword(
+          { email, password },
+          captchaToken ? { captchaToken } : undefined,
+        );
         if (failure) {
           console.error("[NEXUS auth:login]", { name: failure.name, code: failure.code, status: failure.status, message: failure.message });
           setDiagnostic(diagnosticDetails(failure, t));
@@ -150,6 +174,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
       setDiagnostic(diagnosticDetails(failure, t));
       setError(friendlyError(detail, typeof failure.code === "string" ? failure.code : undefined, typeof failure.status === "number" ? failure.status : undefined, isRegister ? "register" : isReset ? "reset" : "login", t));
     } finally {
+      if (captchaFlowEnabled) {
+        setCaptchaToken(null);
+        setCaptchaNonce((value) => value + 1);
+      }
       setBusy(false);
     }
   }
@@ -220,6 +248,18 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
               </ul>}
               {(isRegister || recoveryMode) && <label>{t.confirm}<input name="password_confirmation" type={showPassword ? "text" : "password"} autoComplete="new-password" required minLength={8} placeholder={t.confirmPh} /></label>}
             </>
+          )}
+          {captchaFlowEnabled && (
+            <div className="auth-captcha">
+              <TurnstileWidget
+                key={captchaNonce}
+                siteKey={turnstileSiteKey}
+                onSuccess={handleCaptchaSuccess}
+                onExpire={handleCaptchaFailure}
+                onError={handleCaptchaFailure}
+              />
+              {!captchaToken && <p className="muted small-text">{t.captchaRequired}</p>}
+            </div>
           )}
           {error && <p className="notice error" role="alert">{error}</p>}
           {diagnostic && <p className="muted auth-diagnostic" role="status">{t.diagnostic} : {diagnostic}</p>}
