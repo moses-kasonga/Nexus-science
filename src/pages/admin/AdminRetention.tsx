@@ -191,12 +191,13 @@ export default function AdminRetention() {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const { data, error: rpcError } = await supabase.rpc("admin_list_student_retention_cases");
-    if (rpcError) {
-      setError(rpcError.message);
+    const { data, error: invokeError } = await supabase.functions.invoke("admin-student-retention-list", { body: {} });
+    if (invokeError) {
+      setError(invokeError.message);
       setRows([]);
     } else {
-      setRows((data ?? []) as RetentionCase[]);
+      const cases = (data as { cases?: RetentionCase[] } | null)?.cases ?? [];
+      setRows(cases);
     }
     setLoading(false);
   }, []);
