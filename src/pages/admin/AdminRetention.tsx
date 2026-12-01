@@ -238,7 +238,7 @@ export default function AdminRetention() {
               <div className="row between">
                 <div>
                   <strong>{name}</strong>
-                  <p className="muted small-text">{row.email ?? "—"}</p>
+                  <p className="muted small-text">{row.email ? <a href={`mailto:${row.email}`}>{row.email}</a> : "—"}</p>
                 </div>
                 <span className={`pill ${statusClass[row.status] ?? ""}`}>{statusText}</span>
               </div>
