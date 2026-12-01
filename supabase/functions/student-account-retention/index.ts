@@ -186,7 +186,7 @@ Deno.serve(async (request: Request) => {
     delete_after: string | null;
   }>) {
     if (task.action === "notify") {
-      if (!task.recipient_email || !originIsValid || !smtpIsValid || !task.delete_after) {
+      if (!task.recipient_email || !originIsValid || !smtpIsValid) {
         await service.rpc("mark_student_retention_notice_failed", {
           p_case_id: task.case_id,
           p_error_code: !task.recipient_email ? "email_missing" : !originIsValid ? "app_origin_invalid" : "smtp_not_configured",
@@ -207,11 +207,18 @@ Deno.serve(async (request: Request) => {
             socketTimeout: 20000,
           });
         }
+        const lastActivityMs = new Date(task.last_activity_at).getTime();
+        const provisionalDeadline = new Date(Math.max(
+          Date.now() + 24 * 60 * 60 * 1000 + 10 * 60 * 1000,
+          lastActivityMs + 7 * 24 * 60 * 60 * 1000,
+        )).toISOString();
         await sendNotice(transporter, {
           recipient_email: task.recipient_email,
           first_name: task.first_name,
           preferred_language: task.preferred_language,
-          delete_after: task.delete_after,
+          // The stored deadline is finalized only after SMTP accepts the email.
+          // This conservative preview is never earlier than the actual deadline.
+          delete_after: task.delete_after ?? provisionalDeadline,
         }, appOrigin, fromEmail);
 
         const { data: marked, error: markError } = await service.rpc(
