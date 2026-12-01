@@ -252,6 +252,23 @@ Deno.serve(async (request: Request) => {
         failed += authorizationError ? 1 : 0;
         continue;
       }
+      const { data: prepared, error: prepareError } = await service.rpc(
+        "prepare_student_account_anonymization",
+        { p_case_id: task.case_id },
+      );
+      if (prepareError || prepared !== true) {
+        if (prepareError) {
+          console.error("Retention anonymization preparation failed", prepareError.code ?? "database_error");
+          await service.rpc("mark_student_retention_delete_failed", {
+            p_case_id: task.case_id, p_error_code: "anonymization_failed",
+          });
+          failed += 1;
+        }
+        // A role/activity/staff safeguard may have moved the case to a terminal
+        // or blocked state. Never delete Auth without successful preparation.
+        continue;
+      }
+
       const { data: userData, error: userError } = await service.auth.admin.getUserById(task.user_id);
       if (userError || !userData.user) {
         const { error: finalizeError } = await service.rpc(
