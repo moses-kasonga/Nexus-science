@@ -50,6 +50,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
   const retourQuery = back ? "?retour=" + encodeURIComponent(back) : "";
   const isRegister = mode === "register";
   const isReset = mode === "reset";
+  const [recoveryMode, setRecoveryMode] = useState(() => window.location.hash.includes("type=recovery"));
   const turnstileSiteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() ?? "";
   const captchaFlowEnabled = Boolean(turnstileSiteKey) && (!isReset || !recoveryMode);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
@@ -62,7 +63,6 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
     setCaptchaToken(null);
     setError(t.captcha);
   }, [t.captcha]);
-  const [recoveryMode, setRecoveryMode] = useState(() => window.location.hash.includes("type=recovery"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [diagnostic, setDiagnostic] = useState("");
@@ -157,10 +157,11 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         if (data.session) navigate(destination, { replace: true });
         else setNotice(t.noSession);
       } else {
-        const { error: failure } = await supabase.auth.signInWithPassword(
-          { email, password },
-          captchaToken ? { captchaToken } : undefined,
-        );
+        const { error: failure } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+          ...(captchaToken ? { options: { captchaToken } } : {}),
+        });
         if (failure) {
           console.error("[NEXUS auth:login]", { name: failure.name, code: failure.code, status: failure.status, message: failure.message });
           setDiagnostic(diagnosticDetails(failure, t));
