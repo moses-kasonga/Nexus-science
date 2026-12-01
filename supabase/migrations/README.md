@@ -56,3 +56,53 @@ The pre-staging historical set includes the original baseline, schema changes th
 6. Only after reconciliation and separate approval should a production migration plan be prepared. Never use `--include-all` to silence history mismatches.
 
 No migration-history rows have been rewritten by the security remediation. This README is an inventory and a guardrail, not a database migration.
+
+
+## Exact source mapping for the ten staging security migrations
+
+The ten staging entries below are the same SQL changes as these repository files; only the database version prefix differs. This mapping was verified against the migration names and the chronological source files:
+
+| Staging applied version | Repository source file |
+| --- | --- |
+| `20261123150707` | `20261123000100_revoke_stale_teacher_access.sql` |
+| `20261123152158` | `20261123000200_harden_assessment_submission_and_grading.sql` |
+| `20261123152727` | `20261123000300_restrict_assessment_review_to_students.sql` |
+| `20261123153510` | `20261123000400_preserve_assessment_history_and_publication_integrity.sql` |
+| `20261123155509` | `20261123000500_harden_teacher_invitation_lifecycle.sql` |
+| `20261123160236` | `20261123000600_protect_candidate_internal_review_notes.sql` |
+| `20261123160716` | `20261123000700_harden_moise_quota_and_homepage_publish.sql` |
+| `20261123160958` | `20261123000800_harden_enrollment_concurrency.sql` |
+| `20261123161800` | `20261123000900_harden_invitation_email_and_storage_assets.sql` |
+| `20261123162103` | `20261123001000_close_assessment_submission_after_results.sql` |
+
+The seven `baseline_prod_*` entries are staging snapshot artifacts, not source migrations to replay on a clean database. The two `align_*` entries are staging-specific alignment steps. A clean rebuild should use the repository's ordered source migrations, not these staging-only ledger records.
+
+## Disposable validation run (2026-12-01)
+
+A separate empty Supabase project, `nexus-science-migration-validation` (`dhpvrvjyctmlefqlgnqb`, eu-west-2), was created for this test. Neither Production (`zggyzsnracscupaigjcs`) nor current staging (`wxszuziqcbobzzunocyd`) was modified.
+
+The repository migration contents were applied in chronological blocks to the disposable database. The baseline and later source migrations produced an exact public-schema fingerprint match with staging across table names, function signatures, trigger definitions, RLS policy names/commands/roles, index names, and constraint names. Aggregate counts also match:
+
+| Public-schema object | Staging | Validation |
+| --- | ---: | ---: |
+| Tables | 24 | 24 |
+| Functions | 40 | 40 |
+| Triggers | 17 | 17 |
+| RLS policies | 78 | 78 |
+| Indexes | 75 | 75 |
+| Constraints | 109 | 109 |
+| Tables with RLS enabled | 24 | 24 |
+
+Function ACLs and PostgreSQL default function privileges also match staging exactly after reproducing the staging privilege baseline. There are zero public functions executable by `anon`, zero `SECURITY DEFINER` functions without an explicit `search_path`, and the retention administrative/worker RPCs are executable only by `service_role`.
+
+The private retention schema contains three RLS-enabled tables without client policies by design. No Auth users, profiles, retention cases, or academic-subject rows were copied or created. Non-destructive checks confirmed that an empty worker claim returns zero rows, deletion authorization rejects an unknown case, the anonymization prepare/finalize functions reject an unknown case, and the Vault-backed cron token verifier accepts its stored test token while rejecting an incorrect token.
+
+### Deliberately not activated in validation
+
+The disposable project has **no scheduled retention job**. The `pg_cron` and `pg_net` extensions were not installed, the staging-specific cron URL was not copied, and the Edge Function worker was not invoked. SMTP and other runtime secrets were not configured. The worker activation portions of the historical SQL were therefore intentionally excluded from this schema-only validation. No account deletion or email notification was run.
+
+The validation database's `schema_migrations` entries use `test_*` labels and include split test steps. This is a test ledger, **not** the canonical migration ledger and must not be used as the target for `supabase db push`.
+
+### Remaining non-schema configuration
+
+The disposable project does not reproduce project-level Auth settings, Storage buckets/policies, Edge Function deployments/secrets, Vercel environment variables, or SMTP configuration. These must be handled separately and verified before any production release. The staging Security Advisor also reports leaked-password protection disabled; that project-level Auth setting is not represented by SQL migrations and remains a manual dashboard action.
