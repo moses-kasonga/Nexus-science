@@ -1,9 +1,11 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.120.0";
 
+// Staging Preview branch alias only. Production uses a separately configured Edge Function deployment.
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://nexus-science-git-security-remediati-7fcd3f-mkasongajunior-6102.vercel.app",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin",
 };
 
 const LANGUAGES = ["fr", "en", "pt", "es"] as const;
