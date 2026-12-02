@@ -1,10 +1,24 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+const ALLOWED_ORIGINS = new Set([
+  "https://nexus-science-rho.vercel.app",
+  "https://nexus-science-mkasongajunior-6102.vercel.app",
+]);
+
+const BASE_CORS_HEADERS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin",
 };
+
+function getCorsHeaders(origin: string | null) {
+  return {
+    ...BASE_CORS_HEADERS,
+    ...(origin && ALLOWED_ORIGINS.has(origin)
+      ? { "Access-Control-Allow-Origin": origin }
+      : {}),
+  };
+}
 
 const LANGUAGES = ["fr", "en", "pt", "es"] as const;
 type Language = typeof LANGUAGES[number];
@@ -43,13 +57,6 @@ async function hasCurrentCourseAuthorization(
     .maybeSingle();
 
   return !assignmentError && Boolean(assignment);
-}
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
 }
 
 async function hash(value: unknown): Promise<string> {
@@ -162,7 +169,21 @@ async function translateFields(
 }
 
 Deno.serve(async (request) => {
-  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const origin = request.headers.get("Origin");
+  if (origin && !ALLOWED_ORIGINS.has(origin)) {
+    return new Response(JSON.stringify({ error: "Origine non autorisée." }), {
+      status: 403,
+      headers: { "Content-Type": "application/json", "Vary": "Origin" },
+    });
+  }
+
+  const responseHeaders = getCorsHeaders(origin);
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+    status,
+    headers: { ...responseHeaders, "Content-Type": "application/json" },
+  });
+
+  if (request.method === "OPTIONS") return new Response("ok", { headers: responseHeaders });
   if (request.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
