@@ -129,3 +129,25 @@ The following production-only updates were deployed individually after inspectin
 | `send-feedback-reply` | 10 → 11 | Recheck the caller's current admin role immediately before the SMTP send side effect. | Retrieved deployed version 11; confirmed the existing manual bearer-token authentication mode remains unchanged and revalidation precedes SMTP send. |
 
 These are authorization-hardening changes. No database rows were modified by the deployments. Runtime SMTP delivery, browser CORS behavior, and Gemini translation were not invoked as part of this deployment verification. The existing feedback SMTP-before-database persistence/idempotency limitation remains open.
+
+
+## Production helper-function hardening (2026-12-02)
+
+Three further production-only database migrations were applied and verified:
+
+| Production migration version | Name | Change and verification |
+| --- | --- | --- |
+| `20261202055716` | `harden_teacher_course_access_helpers` | `has_course_access` now relies on the role-aware `is_assigned_teacher` predicate for teacher access; `is_course_teacher` delegates to that same predicate; student course access continues to require an active enrollment. |
+| `20261202055750` | `restrict_teaches_student_to_student_profiles` | `teaches_student` now requires an active enrollment, a teacher-role caller with a course assignment, and a target profile whose role is actually `student`. This prevents an enrolled teacher profile from being classified as one of their students. |
+| `20261202055816` | `harden_search_path_on_admin_trigger_functions` | Pinned `search_path = ''` on `prevent_role_change` and `publish_homepage_content`; all application object references in these functions are schema-qualified. |
+
+### Production checks
+
+- Before changing the teacher helpers, current Production data showed no course-teacher assignment attached to a non-teacher profile and no non-active enrollments. The two existing enrollments are active.
+- Simulated authenticated teacher context: `is_assigned_teacher=true`, `is_course_teacher=true`, `has_course_access=true`, visibility of a real student profile=true, and classifying the teacher's own profile as a student=false.
+- Simulated authenticated student context: `has_course_access=true`, `is_assigned_teacher=false`, and `teaches_student=false`.
+- The non-admin homepage publication guard was exercised in an authenticated student context; the expected insufficient-privilege exception was caught inside a rollback-only test block. No homepage content was published.
+- Catalog review confirms all public `SECURITY DEFINER` functions have an explicit `search_path`; none retains `search_path=public`.
+- The Security Advisor still reports 21 authenticated-executable `SECURITY DEFINER` functions. These three helpers remain callable because policies/RLS invoke them; blanket revocation would break authorization checks. The remaining functions require individual authorization review, not bulk ACL changes.
+
+These changes did not delete or rewrite academic records. The test contexts used transaction-local role/JWT settings and were rolled back. Runtime tests through the actual web client are still outstanding.
