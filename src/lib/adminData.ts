@@ -9,7 +9,7 @@ function fail(error: { message: string } | null, fallback: string): never {
 }
 
 export type AdminSchedule = { id: string; start_date: string; end_date: string; status: "scheduled" | "published" | "cancelled" };
-export type AdminCourse = { id: string; name: string; category: string; description: string | null; published: boolean; course_schedules: AdminSchedule[]; course_teachers: { teacher_id: string }[] };
+export type AdminCourse = { id: string; name: string; category: string; description: string | null; published: boolean; archived_at: string | null; published_before_archive: boolean | null; course_schedules: AdminSchedule[]; course_teachers: { teacher_id: string }[] };
 export type PersonRow = { id: string; first_name: string | null; last_name: string | null; email: string | null; role: Role; created_at?: string };
 export type EnrollmentRow = { id: string; student_id: string; status: "active" | "revoked"; created_at: string };
 export type InvitationRow = { id: string; email: string; expires_at: string; used_at: string | null; revoked_at: string | null; created_at: string };
@@ -23,7 +23,7 @@ export function personName(person?: Pick<PersonRow, "first_name" | "last_name" |
 // ---------- Cours ----------
 export async function listAllCourses(): Promise<AdminCourse[]> {
   const { data, error } = await supabase.from("courses")
-    .select("id, name, category, description, published, course_schedules(id, start_date, end_date, status), course_teachers(teacher_id)")
+    .select("id, name, category, description, published, archived_at, published_before_archive, course_schedules(id, start_date, end_date, status), course_teachers(teacher_id)")
     .order("name", { ascending: true });
   if (error) fail(error, message("coursesLoad"));
   return ((data ?? []) as AdminCourse[]).map((course) => ({ ...course, course_schedules: [...course.course_schedules].sort((a, b) => a.start_date.localeCompare(b.start_date)) }));
@@ -46,9 +46,29 @@ export async function saveCourse(input: { id?: string; name: string; category: s
   if (input.published && result.data?.id) await prepareCourseTranslations(result.data.id);
 }
 
-export async function deleteCourse(id: string): Promise<void> {
-  const { error } = await supabase.from("courses").delete().eq("id", id);
-  if (error) fail(error, message("courseDelete"));
+export async function archiveCourse(id: string, reason: string): Promise<void> {
+  const { error } = await supabase.rpc("archive_course", {
+    p_course_id: id,
+    p_reason: reason.trim(),
+  });
+  if (error) fail(error, message("courseSave"));
+}
+
+export async function unarchiveCourse(id: string, reason: string): Promise<void> {
+  const { error } = await supabase.rpc("unarchive_course", {
+    p_course_id: id,
+    p_reason: reason.trim(),
+  });
+  if (error) fail(error, message("courseSave"));
+}
+
+export async function getCourseArchiveHistory(id?: string) {
+  const { data, error } = await supabase.rpc("get_course_archive_history", {
+    p_course_id: id ?? null,
+    p_limit: 50,
+  });
+  if (error) fail(error, message("coursesLoad"));
+  return data ?? [];
 }
 
 export async function addSchedule(courseId: string, start: string, end: string, status: AdminSchedule["status"], adminId: string): Promise<void> {
