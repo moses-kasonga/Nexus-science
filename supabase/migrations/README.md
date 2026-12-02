@@ -277,3 +277,17 @@ Migration `20261202062002_protect_candidate_internal_review_notes_and_admission_
 - Aligns the candidate-applications admin SELECT policy with the canonical admin predicate.
 
 Production had zero candidate applications and no internal-note table before this migration; therefore the backfill moved zero rows. Post-migration counts remain zero candidate applications and zero internal notes. Privilege/RLS catalog checks confirm the internal-note table is readable only through the authenticated admin policy, with no client write privileges. A simulated student was denied access to the review RPC. A full create/review/visibility positive-path integration test was not run because the Production safety guard blocked creating a test candidate under a real student's identity; no real candidate data was created or altered.
+
+
+## Production lesson-asset and homepage write-path hardening (2026-12-02)
+
+Migration `20261202062318_harden_lesson_asset_paths_types_and_storage_mutations`:
+- Constrains `lesson_assets.object_path` to the exact `course_id/lesson_id/filename` layout and limits its length.
+- Enforces matching MIME/type/size pairs: images (JPEG/PNG/WebP/AVIF, up to 5 MiB), PDFs (up to 20 MiB), and videos (MP4/WebM, up to 50 MiB).
+- Removes UPDATE on `public.lesson_assets` and removes its teacher UPDATE policy. The existing frontend only reads, inserts and deletes metadata; it never edits metadata rows.
+- Replaces Storage insert/delete policies to require both path segments to match a real course and lesson, and to require a current teacher assignment or administrator rights.
+- Removes the `lesson-assets` Storage UPDATE policy. The frontend uploads with `upsert: false`; it does not need to replace objects. The global table-level Storage UPDATE grant remains present for other bucket policies, but there is no UPDATE policy for `lesson-assets`, so RLS denies object updates in that bucket.
+
+Prechecks found one lesson asset and one corresponding private Storage object. The asset already matched its course/lesson path and allowed image MIME/size rules. Postchecks confirm one metadata row, one Storage object, one exact pair, zero invalid paths/type-size combinations, no lesson metadata UPDATE grant, no lesson-assets Storage UPDATE policy, and RLS enabled on `storage.objects`. A simulated authenticated teacher attempted a no-op update of the existing lesson object; RLS returned no updated rows, and the transaction was rolled back. Upload/remove UI operations remain supported by INSERT/DELETE policies; live upload/download browser tests remain outstanding.
+
+Migration `20261202062421_revoke_direct_writes_to_published_homepage` revokes direct client INSERT/UPDATE/DELETE and related write privileges on `public.homepage_content_published` from `anon` and `authenticated`, while preserving SELECT. The application already publishes via the SECURITY DEFINER `publish_homepage_content()` RPC, which retains authenticated EXECUTE and its internal canonical admin guard. Production still has its single published homepage row; it was not modified.
