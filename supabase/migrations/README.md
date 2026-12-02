@@ -173,3 +173,25 @@ Verification:
 - A rollback-only admin-context smoke test successfully generated a valid invitation result and token, then rolled back the insert/revocation changes.
 - A rollback-only invalid-address test confirmed malformed input is rejected.
 - The final smoke-test invitation row count is zero; Production retains its pre-existing invitation history unchanged.
+
+
+## Production assessment and timezone protections (2026-12-02)
+
+The following Production migrations were applied:
+
+| Version | Migration | Effect |
+| --- | --- | --- |
+| `20261202060304` | `add_institution_timezone_settings_and_history` | Creates private institution settings and append-only timezone history. Default timezone is `Africa/Luanda`; administrators can read/change it through guarded RPCs with a reason and audit entry. Direct table grants are denied to client roles; RLS is enabled with no client policies. |
+| `20261202060343` | `harden_assessment_submission_with_institution_timezone` | Restricts submissions to student profiles, locks the assessment row in a share-compatible way, rejects unpublished/closed results, enforces active enrollment and a single attempt, preserves existing manually entered results, validates answers/keys, and applies the exclusive next-civil-day deadline in the institution timezone. |
+| `20261202060510` | `lock_assessment_grading_and_student_review_after_publication` | Prevents score writes after result publication, requires a published assessment for grading, uses the role-aware teacher assignment check and canonical admin predicate, and restricts review retrieval to student profiles with their own attempt after publication. |
+
+### Verification and data-preservation notes
+
+- Timezone setter/read/history RPCs were exercised in rollback-only admin context. The test verified the new history entry and then rolled back. The effective timezone remains `Africa/Luanda`.
+- The invalid timezone name was rejected. No settings or history changes from these test calls remain.
+- Direct SELECT/UPDATE privileges on the private settings/history tables are false for `anon`, `authenticated`, and `service_role`; RLS is enabled and there are no client policies.
+- For a due date of 2026-12-01, the exclusive Luanda cutoff resolves to `2026-12-01 23:00:00+00`; one microsecond before is open and the exact cutoff is closed.
+- A simulated student submission against the current already-published assessment was rejected. The teacher-context tests confirmed that grade/save RPCs reject writes after results publication and that a teacher cannot retrieve the student review.
+- A simulated student successfully retrieved their own published review (3 questions).
+- Academic table counts remained unchanged after the rollback-only tests: 1 attempt, 3 responses, 2 result rows. The existing result without a corresponding attempt was preserved.
+- A successful end-to-end submission against a future-dated, unpublished-results assessment was not attempted because Production currently has no eligible live assessment fixture. Runtime UI testing remains outstanding.
