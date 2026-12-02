@@ -349,7 +349,7 @@ The RPC remains executable by authenticated users because it is used by the appl
 
 Migrations:
 - `20261202063302_add_reversible_course_archive_and_block_physical_delete`
-- `20261202063418_revoke_direct_course_delete_and_index_archive_audit_foreign_keys`
+- `20261202063459_revoke_direct_course_delete_and_index_archive_audit_foreign_keys`
 
 Production courses now have `archived_at`, `archived_by`, `archive_reason`, and `published_before_archive`. The private `course_archive_history` journal is RLS-enabled, denies direct client access, and has an append-only trigger. Guard triggers enforce valid archive/unarchive state transitions and prohibit physical course deletion. Archived course content cannot be edited until an administrator restores the course.
 
