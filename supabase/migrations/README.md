@@ -295,7 +295,7 @@ Migration `20261202062421_revoke_direct_writes_to_published_homepage` revokes di
 
 ## Production MOÏSE daily quota contract (2026-12-02)
 
-Migration `20261202062612_make_moise_daily_quota_server_fixed_without_argument` removes the unused caller-controlled/defaulted `p_limit` argument from `public.consume_moise_quota` and exposes the zero-argument RPC actually called by the Vercel proxy (`POST /rpc/consume_moise_quota` with an empty JSON body). The server-side daily policy remains **50 messages per authenticated user per UTC calendar day**; the Staging-only limit of 10 was not copied to Production. The function retains `SECURITY DEFINER`, `search_path = ''`, rejects missing identity, denies anon EXECUTE, and grants authenticated/service_role EXECUTE.
+Migration `20261202062549_make_moise_daily_quota_server_fixed_without_argument` removes the unused caller-controlled/defaulted `p_limit` argument from `public.consume_moise_quota` and exposes the zero-argument RPC actually called by the Vercel proxy (`POST /rpc/consume_moise_quota` with an empty JSON body). The server-side daily policy remains **50 messages per authenticated user per UTC calendar day**; the Staging-only limit of 10 was not copied to Production. The function retains `SECURITY DEFINER`, `search_path = ''`, rejects missing identity, denies anon EXECUTE, and grants authenticated/service_role EXECUTE.
 
 Verification retrieved the zero-argument function signature and confirmed the fixed limit is 50, anon EXECUTE=false, authenticated/service_role EXECUTE=true. A rollback-only authenticated call returned `is_allowed=true, used_today=1, remaining_today=49`; after rollback, the user's daily usage row remained absent.
 
@@ -422,3 +422,9 @@ Read-back confirmed the setting is `enabled=true, deploymentType=preview`. The e
 ### Remaining Vercel Preview secret visibility issue
 
 The Preview-only environment variable `MOISE_VERCEL_PROTECTION_BYPASS_SECRET` remains stored as an encrypted value with Config/readable visibility and is flagged by Vercel as `readable-secret`. Its value was never retrieved or displayed. An attempt to convert it through the Vercel environment-variable connector was rejected because the connector schema does not expose the required `visibility=secret` field; no change was applied. Production's corresponding variable is already a Secret. Convert the Preview variable to Secret through the Vercel Dashboard or a compatible Vercel CLI/API path, without changing its value.
+
+### MOÏSE quota migration version reconciliation (2026-12-02)
+
+The Production migration ledger records this change as version `20261202062549`. The SQL file had initially been committed with prefix `20261202062612`, creating a filename/ledger mismatch. The source file has now been renamed to `20261202062549_make_moise_daily_quota_server_fixed_without_argument.sql` to match the applied Production ledger entry. The live function definition and ACLs were read back and match the SQL: zero-argument RPC, fixed 50-per-UTC-day limit, anon EXECUTE denied, authenticated and service_role EXECUTE granted.
+
+No migration-history rows were rewritten, and no SQL was reapplied. This is a repository filename reconciliation only.
