@@ -151,3 +151,14 @@ Three further production-only database migrations were applied and verified:
 - The Security Advisor still reports 21 authenticated-executable `SECURITY DEFINER` functions. These three helpers remain callable because policies/RLS invoke them; blanket revocation would break authorization checks. The remaining functions require individual authorization review, not bulk ACL changes.
 
 These changes did not delete or rewrite academic records. The test contexts used transaction-local role/JWT settings and were rolled back. Runtime tests through the actual web client are still outstanding.
+
+
+### Canonical admin-helper alignment (2026-12-02)
+
+Migration `20261202055931_use_current_admin_helper_for_admin_triggers_and_publish` updates `prevent_role_change` and `publish_homepage_content` to call `public.current_user_is_admin()` rather than the invoker helper `public.is_admin()`. Both functions retain `SECURITY DEFINER`, an empty `search_path`, and their previous business checks.
+
+A rollback-only test with a simulated student identity confirmed:
+- `current_user_is_admin()` returns false for the student.
+- A non-admin role change is rejected by the profile trigger.
+- Homepage publication is rejected with SQLSTATE `42501` for a non-admin.
+No changes were committed by these test transactions.
