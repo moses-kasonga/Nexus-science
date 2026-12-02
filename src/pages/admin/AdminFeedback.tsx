@@ -92,7 +92,7 @@ export default function AdminFeedback() {
     if(failure){setError(failure.message||t.errorConfig);return;}
     if(data?.error){setError(data.error);return;}
     setIdempotencyKey(null);
-    setPreview(false);setNotice(t.sent);setReplies(old=>[...old,...(old.some(x=>x.id===data.reply.id)?[]:[{id:data.reply.id,student_id:selected.student_id,sender_id:"",sender_role:"admin",subject,body,reply_to_id:selected.id,email_sent_at:data.reply.email_sent_at,created_at:data.reply.created_at}])]);await load();
+    setPreview(false);setNotice(t.sent);setReplies(old=>[...old,...(old.some(x=>x.id===data.reply.id)?[]:[{id:data.reply.id,student_id:selected.student_id,sender_id:"",sender_role:"admin" as const,subject,body,reply_to_id:selected.id,email_sent_at:data.reply.email_sent_at,created_at:data.reply.created_at}])]);await load();
   }
 
   return <section className="admin-feedback-page">
