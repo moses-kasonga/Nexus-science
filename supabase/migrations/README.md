@@ -513,3 +513,21 @@ Production currently has 25 public base tables, and RLS is enabled on all 25. Th
 ### Current reconciliation decision
 
 The remaining differences do not justify bulk migration replay or migration-ledger rewriting. Keep the Production and Staging histories separate. Before declaring a canonical rebuild ready, preserve the recovered historical SQL payloads as non-executable archive material, resolve the Storage ACL provenance discrepancy, and validate the clean-build chain against a disposable project. `db push`, `migration up`, and `--include-all` remain blocked pending that work.
+
+
+## November 17–23 historical remediation inventory (2026-12-02)
+
+The remaining 13 historical SQL files from November 17–23 were compared with the Production catalog:
+- The two feedback-history migrations are represented by the current feedback deletion policies, grants and the `hide_feedback_conversation` / `hide_all_feedback_history` functions.
+- All declared function names from the ten November 23 remediation files are present in Production, including course-access helpers, assessment submission/review/grading functions, teacher-application lifecycle functions, candidate internal-note workflows, enrollment authorization, and the fixed MOÏSE quota RPC.
+- The declared candidate internal-note index, feedback sender index, feedback policies, lesson-assets Storage policies, and assessment protection triggers are present.
+- The only intentionally absent objects among the combined November feature/security inventory remain the two lesson-assets UPDATE policies removed by the Storage mutation hardening.
+
+A focused ACL/function configuration inspection of the security-sensitive functions in this group found:
+- All inspected functions have `search_path = ''`.
+- None is executable by `anon`.
+- The feedback-history hiding RPCs are `SECURITY INVOKER` and executable by `authenticated`.
+- Trigger guard functions such as `prevent_assessment_delete_with_history` and `mark_invitation_used` are not directly executable by `authenticated`.
+- Privileged application RPCs remain executable by `authenticated` where the application requires them; their current definitions retain internal authorization checks and are not exposed to `anon`.
+
+This confirms object presence and selected ACL/configuration invariants; it is not a byte-for-byte reconstruction of every historical function body. Later Production migrations intentionally replace several November 23 definitions with stricter versions. No migration was reapplied and no application data was changed.
