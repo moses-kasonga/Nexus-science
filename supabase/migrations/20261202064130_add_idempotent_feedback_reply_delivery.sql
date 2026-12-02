@@ -50,7 +50,7 @@ declare
   v_inserted integer;
   v_root public.feedback_messages%rowtype;
 begin
-  if auth.role() <> 'service_role' then
+  if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'service_role_required' using errcode = '42501';
   end if;
 
@@ -137,7 +137,7 @@ declare
   v_row public.feedback_reply_deliveries%rowtype;
   v_reply public.feedback_messages%rowtype;
 begin
-  if auth.role() <> 'service_role' then
+  if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'service_role_required' using errcode = '42501';
   end if;
 
@@ -206,7 +206,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if auth.role() <> 'service_role' then
+  if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'service_role_required' using errcode = '42501';
   end if;
 
