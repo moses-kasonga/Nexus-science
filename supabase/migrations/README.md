@@ -428,3 +428,21 @@ The Preview-only environment variable `MOISE_VERCEL_PROTECTION_BYPASS_SECRET` re
 The Production migration ledger records this change as version `20261202062549`. The SQL file had initially been committed with prefix `20261202062612`, creating a filename/ledger mismatch. The source file has now been renamed to `20261202062549_make_moise_daily_quota_server_fixed_without_argument.sql` to match the applied Production ledger entry. The live function definition and ACLs were read back and match the SQL: zero-argument RPC, fixed 50-per-UTC-day limit, anon EXECUTE denied, authenticated and service_role EXECUTE granted.
 
 No migration-history rows were rewritten, and no SQL was reapplied. This is a repository filename reconciliation only.
+
+## Idempotent administrator feedback email replies (2026-12-02)
+
+Migration `20261202064130_add_idempotent_feedback_reply_delivery` was applied individually to Staging and Production. It creates the RLS-enabled, client-inaccessible `feedback_reply_deliveries` ledger and three SECURITY DEFINER RPCs. Only `service_role` can execute the RPCs; the role guard fails closed when no JWT role claim is present. The delivery ledger has no cascade FK to feedback messages, so account/message retention cascades are not blocked by the audit record.
+
+Lifecycle:
+1. The admin UI generates one UUID idempotency key per exact reply payload and retains it across transport retries. Editing the subject/body or changing the selected conversation resets the key.
+2. The Edge Function rechecks the caller's admin role and reserves the key before SMTP.
+3. A repeated key returns the existing sent reply, reports an in-progress reservation, or blocks on an uncertain result; it never sends a second SMTP message automatically.
+4. SMTP errors are treated as uncertain because the remote server may have accepted a message before the connection failed.
+5. After SMTP acceptance, one database RPC inserts the reply row and marks the delivery sent in the same transaction. Repeating finalization returns the same reply row.
+6. Pending reservations older than two minutes are changed to `uncertain`, not resent.
+
+Rollback-only Staging and Production database tests covered first reservation, duplicate reservation rejection, idempotent finalization, retry after sent, stale-pending uncertainty, and exactly one reply row. The service-role RPC guard was separately tested with no JWT role claim and denied access. Synthetic Production tests used an existing admin/root message only inside a transaction that was rolled back. Production's feedback message count remained unchanged at 8 and the delivery ledger has 0 persistent rows.
+
+Production Edge Function `send-feedback-reply` was deployed as version **12**, retaining `verify_jwt=false` and the existing manual Bearer-token validation. No SMTP message was sent during implementation or testing. The admin UI now transmits and retains the idempotency key. Production frontend deployment/build and an authenticated end-to-end send remain to be verified; no live e-mail delivery test has been run.
+
+Operational trade-off: an uncertain SMTP result is intentionally not retried automatically. It requires checking the recipient mailbox/provider delivery record before an administrator can resolve the reservation. This favors avoiding duplicate student e-mails over automatic retry availability.
