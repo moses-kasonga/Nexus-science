@@ -300,3 +300,14 @@ Migration `20261202062612_make_moise_daily_quota_server_fixed_without_argument` 
 Verification retrieved the zero-argument function signature and confirmed the fixed limit is 50, anon EXECUTE=false, authenticated/service_role EXECUTE=true. A rollback-only authenticated call returned `is_allowed=true, used_today=1, remaining_today=49`; after rollback, the user's daily usage row remained absent.
 
 The quota is still consumed before the MOÏSE upstream request; failures, timeouts, or interrupted streams may continue to count. No refund/reservation mechanism was added because the Production proxy currently has no dedicated server-side Supabase secret/service key. Exposing a compensating/refund RPC to end-user JWTs would permit quota bypass. The existing quota cap is unchanged.
+
+
+### Enrollment authorization race hardening (2026-12-02)
+
+Migration `20261202062725_lock_enrollment_authorization_and_pin_is_admin_search_path` adds the two row locks from the Staging-tested enrollment flow:
+- Locks the caller's `profiles` row `FOR SHARE` while checking the `student` role, preventing a concurrent role change from crossing the authorization check.
+- Locks the course row `FOR SHARE` while checking `published=true`, preventing a concurrent unpublish from crossing the enrollment insert.
+- Preserves the idempotent unique-conflict handling and refuses previously revoked enrollments.
+- Pins the legacy invoker `public.is_admin()` to `search_path = ''`; all referenced objects are schema-qualified.
+
+Verification confirmed the function contains both authorization locks and preserves anon EXECUTE=false/authenticated EXECUTE=true. A rollback-only student call returned their existing enrollment ID; a simulated teacher call was rejected. A two-session concurrency load test and an actual simultaneous unpublish-vs-enroll test have not been run.
