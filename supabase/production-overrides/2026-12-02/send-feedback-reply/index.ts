@@ -228,6 +228,7 @@ Deno.serve(async (request) => {
 
   let payload: {
     message_id?: string;
+    idempotency_key?: string;
     subject?: string;
     body?: string;
   };
@@ -239,11 +240,14 @@ Deno.serve(async (request) => {
   }
 
   const messageId = payload.message_id?.trim();
+  const idempotencyKey = payload.idempotency_key?.trim();
   const subject = payload.subject?.trim();
   const body = payload.body?.trim();
 
   if (
     !messageId ||
+    !idempotencyKey ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey) ||
     !subject ||
     /[\r\n]/.test(subject) ||
     subject.length > 160 ||
@@ -382,8 +386,62 @@ Deno.serve(async (request) => {
     );
   }
 
+  const { data: reservationData, error: reservationError } = await service.rpc(
+    "reserve_feedback_reply_delivery",
+    {
+      p_idempotency_key: idempotencyKey,
+      p_root_message_id: original.id,
+      p_admin_id: authData.user.id,
+      p_subject: subject,
+      p_body: body,
+    },
+  );
+
+  if (reservationError) {
+    console.error("Feedback reply reservation failed", reservationError);
+    transporter.close();
+    return json(
+      { error: "Impossible de réserver cette réponse. Aucun e-mail n'a été envoyé." },
+      500,
+      origin,
+    );
+  }
+
+  const reservation = Array.isArray(reservationData)
+    ? reservationData[0]
+    : reservationData;
+
+  if (reservation?.outcome === "already_sent" && reservation.reply_message_id) {
+    transporter.close();
+    const { data: existingReply, error: existingReplyError } = await service
+      .from("feedback_messages")
+      .select("id, created_at, email_sent_at")
+      .eq("id", reservation.reply_message_id)
+      .maybeSingle();
+
+    if (!existingReplyError && existingReply) {
+      return json({ ok: true, already_sent: true, reply: existingReply }, 200, origin);
+    }
+
+    return json(
+      { error: "Cette réponse a déjà été envoyée, mais son historique doit être vérifié manuellement." },
+      409,
+      origin,
+    );
+  }
+
+  if (reservation?.outcome !== "reserved") {
+    transporter.close();
+    const message = reservation?.outcome === "delivery_uncertain"
+      ? "Le résultat de l'envoi précédent est incertain. Aucun nouvel e-mail ne sera envoyé automatiquement ; vérification manuelle nécessaire."
+      : "Cette réponse est déjà en cours de traitement. Attendez avant de réessayer.";
+    return json({ error: message }, 409, origin);
+  }
+
+  let smtpInfo: { messageId?: string } | undefined;
+
   try {
-    await transporter.sendMail({
+    smtpInfo = await transporter.sendMail({
       from: {
         name: "NEXUS SCIENCE | NO REPLY",
         address: fromEmail,
@@ -395,13 +453,22 @@ Deno.serve(async (request) => {
     });
   } catch (error) {
     console.error(
-      "SMTP delivery error",
+      "SMTP delivery result uncertain",
       error instanceof Error ? error.message : "Unknown SMTP error",
     );
 
+    const { error: markError } = await service.rpc(
+      "mark_feedback_reply_delivery_uncertain",
+      {
+        p_idempotency_key: idempotencyKey,
+        p_error_code: "smtp_result_uncertain",
+      },
+    );
+    if (markError) console.error("Could not mark SMTP result uncertain", markError);
+
     return json(
       {
-        error: "L'envoi par Gmail SMTP a échoué. Vérifiez les secrets SMTP et la disponibilité de la connexion.",
+        error: "Le résultat SMTP est incertain. Pour éviter un doublon, aucune nouvelle tentative automatique ne sera faite. Vérifiez la boîte du destinataire avant toute action manuelle.",
       },
       502,
       origin,
@@ -410,31 +477,44 @@ Deno.serve(async (request) => {
     transporter.close();
   }
 
-  const { data: reply, error: insertError } = await service
-    .from("feedback_messages")
-    .insert({
-      student_id: original.student_id,
-      sender_id: authData.user.id,
-      sender_role: "admin",
-      subject,
-      body,
-      reply_to_id: original.id,
-      email_sent_at: new Date().toISOString(),
-    })
-    .select("id, created_at, email_sent_at")
-    .single();
+  const { data: finalizedData, error: finalizeError } = await service.rpc(
+    "finalize_feedback_reply_delivery",
+    {
+      p_idempotency_key: idempotencyKey,
+      p_provider_message_id: smtpInfo?.messageId ?? null,
+    },
+  );
 
-  if (insertError) {
-    console.error("Reply persistence error", insertError);
+  const finalized = Array.isArray(finalizedData)
+    ? finalizedData[0]
+    : finalizedData;
+
+  if (finalizeError || !finalized?.reply_id) {
+    console.error("Reply finalization failed", finalizeError);
+    const { error: markError } = await service.rpc(
+      "mark_feedback_reply_delivery_uncertain",
+      {
+        p_idempotency_key: idempotencyKey,
+        p_error_code: "smtp_accepted_finalize_failed",
+      },
+    );
+    if (markError) console.error("Could not mark finalization uncertain", markError);
 
     return json(
       {
-        error: "L'e-mail a été accepté, mais l'historique n'a pas pu être enregistré. Contactez le support technique.",
+        error: "Le serveur SMTP a accepté l'e-mail, mais l'historique doit être réconcilié. Ne renvoyez pas cette réponse ; vérification manuelle nécessaire.",
       },
       500,
       origin,
     );
   }
 
-  return json({ ok: true, reply }, 200, origin);
+  return json({
+    ok: true,
+    reply: {
+      id: finalized.reply_id,
+      created_at: finalized.created_at,
+      email_sent_at: finalized.email_sent_at,
+    },
+  }, 200, origin);
 });
