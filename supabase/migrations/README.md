@@ -331,3 +331,15 @@ Migration `20261202062940_index_new_audit_foreign_key_columns` adds B-tree index
 - `public.candidate_application_internal_notes.created_by`
 
 These columns reference `auth.users(id)`; indexes support joins and user-delete checks against the referencing rows. All three indexes were confirmed present in `pg_indexes`. The Security Advisor's unindexed-foreign-key finding was cleared. The indexes currently appear as unused because the audit tables are new and sparsely populated; they are retained for the FK workload rather than dropped based on early usage statistics.
+
+
+### Teacher invitation preview now bound to the signed-in account (2026-12-02)
+
+Migration `20261202063040_bind_teacher_invitation_preview_to_confirmed_account_email` hardens the invitation preview RPC used by the signed-in teacher-invitation page. A preview row is returned only when:
+- the caller is authenticated,
+- the caller has a confirmed Auth email,
+- the caller's profile role is `student`,
+- the normalized Auth email matches the invitation email,
+- the token is valid, unexpired, unused and unrevoked.
+
+The RPC remains executable by authenticated users because it is used by the application; anonymous execution is denied. A simulated existing teacher account received zero preview rows for a token-shaped input. Production currently has zero active invitations; the existing approved teacher application and consumed historical invitation were untouched, so a positive-path active invitation could not be tested without creating a synthetic invitation under a real user's identity.
