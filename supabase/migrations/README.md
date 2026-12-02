@@ -2,7 +2,7 @@
 
 ## Safety rule
 
-**Do not run `supabase db push`, `supabase migration up`, or an automated schema deployment against either the staging or production project until this inventory has been reconciled and reviewed.** Production project `zggyzsnracscupaigjcs` is outside the remediation workflow and must remain untouched.
+**Do not run `supabase db push`, `supabase migration up`, or an automated schema deployment against either project until the migration inventory has been reconciled and reviewed.** The original restriction on Production was superseded by the user's explicit deployment authorization on 2026-12-02. Continue to prohibit blind replay and `--include-all`; production changes must remain individually reviewed and recorded.
 
 The staging database was initialized from a production-derived schema baseline and a set of staged migrations whose database version identifiers do not all match the historical SQL filenames committed in this repository. The mismatch is not evidence that the SQL files are safe to replay.
 
@@ -56,6 +56,17 @@ The pre-staging historical set includes the original baseline, schema changes th
 6. Only after reconciliation and separate approval should a production migration plan be prepared. Never use `--include-all` to silence history mismatches.
 
 No migration-history rows have been rewritten by the security remediation. This README is an inventory and a guardrail, not a database migration.
+
+## Production low-risk remediation log (2026-12-02)
+
+The user explicitly authorized a staged rollout to Production, ordered from lowest to highest risk. The following two changes were applied individually and verified:
+
+| Production migration version | Name | Result |
+| --- | --- | --- |
+| `20261202054759` | `add_feedback_messages_sender_id_index` | Created `public.feedback_messages_sender_id_idx(sender_id)`; the unindexed-FK Advisor finding cleared. |
+| `20261202054820` | `optimize_feedback_rls_auth_initplans` | Updated four feedback RLS policies to wrap `auth.uid()` in scalar subqueries; the four auth-initplan findings cleared. |
+
+Both matching SQL files are committed in this branch. No application rows were changed by these two migrations. The index may initially appear as unused until workload exercises it.
 
 
 ## Exact source mapping for the ten staging security migrations
