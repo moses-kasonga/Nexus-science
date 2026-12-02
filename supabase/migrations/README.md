@@ -485,3 +485,31 @@ The branch contains a later `20261108000000_baseline_schema.sql` and subsequent 
 The other 41 repository files absent as exact Production ledger versions are not automatically pending Production migrations. They include historical source migrations, Staging-specific work (including the December 1 retention system, which remains Staging-only), and source changes whose effects were separately applied or superseded in Production. Classify each against its target environment and deployed schema before considering any migration action.
 
 The Staging ledger was separately re-read and contains 32 rows; it includes the 10 December 1 retention migrations and the shared `20261202064130_add_idempotent_feedback_reply_delivery` entry. Production and Staging both record the latter migration. No migration was applied or migration-history row changed during this inventory.
+
+
+## Production content-level migration verification (2026-12-02)
+
+### Recorded SQL versus repository files
+
+The 27 Production ledger entries from `20261116190716` through `20261202064130` were compared against their matching branch files. Production contains a non-empty `statements[1]` payload for 26 entries; `20261202064130_add_idempotent_feedback_reply_delivery` has no recorded statement payload.
+
+For the 26 entries with recorded SQL:
+- Six repository files are identical to the recorded SQL after trimming outer whitespace and normalizing line endings: `20261202060304`, `20261202060343`, `20261202060510`, `20261202060724`, `20261202060925`, and `20261202062549`.
+- Fifteen additional files are token-equivalent after removing SQL comments and formatting differences: `20261202054820`, `20261202055716`, `20261202055750`, `20261202055816`, `20261202055931`, `20261202060033`, `20261202061419`, `20261202061529`, `20261202061844`, `20261202062421`, `20261202062725`, `20261202062859`, `20261202062940`, `20261202063040`, and `20261202063459`.
+- Five files retain differences requiring an explicit note:
+  - `20261116190716_feedback_message_individual_deletions.sql`: the recorded payload includes transaction `BEGIN/COMMIT` wrappers absent from the repository file; the substantive SQL tokens otherwise match.
+  - `20261202054759_add_feedback_messages_sender_id_index.sql`: the recorded payload includes `SET LOCAL lock_timeout = '3s'` and `SET LOCAL statement_timeout = '30s'`, which are absent from the file. The index definition itself matches.
+  - `20261202062002_protect_candidate_internal_review_notes_and_admission_workflow.sql`: the repository file also copies legacy review notes into the internal-notes table and clears the applicant-visible note field. Those two data-migration statements are absent from the recorded Production payload. A read-only count found zero Production candidate applications in `under_review` or `accepted`, zero non-empty legacy notes on such applications, and zero internal-note rows. The live `submit_candidate_application` and `review_candidate_application` function definitions are present, including the internal-note behavior. No current data migration is pending based on the observed data.
+  - `20261202062318_harden_lesson_asset_paths_types_and_storage_mutations.sql`: the recorded payload includes an additional `REVOKE UPDATE ON TABLE storage.objects FROM authenticated` not present in the repository file. The current effective ACL still reports UPDATE for `authenticated`, granted by `supabase_storage_admin`. Current Storage RLS has no UPDATE policy for the `lesson-assets` bucket; the only UPDATE policy found is for `homepage-assets` and is admin-only. Direct UPDATE on `public.lesson_assets` is denied to `authenticated`. This ACL/provenance discrepancy remains open; do not apply a blanket Storage privilege change without checking the Storage owner's grant model and preserving the admin homepage asset workflow.
+  - `20261202063302_add_reversible_course_archive_and_block_physical_delete.sql`: the repository file contains one unused local variable declaration (`v_action text`) not present in the recorded payload; the executable statements otherwise match.
+- The 20261202064130 idempotent-feedback migration has no SQL text in the ledger row, so it was verified against the live catalog instead. Its table exists with RLS enabled, zero client policies, five constraints and four indexes. Its three server-side functions exist; their function bodies are token-equivalent to the repository source, and EXECUTE is denied to `anon` and `authenticated`, granted to `service_role` only.
+
+### November 8–13 feature object inventory
+
+The 16 feature migrations dated November 8–13 were inspected against the current Production catalog. All declared table, function, index, policy, and trigger names were found, except for the two obsolete UPDATE policies on lesson assets and their Storage objects. Those two policies are deliberately absent after the Production hardening recorded in `20261202062318`. This is a name-level inventory; it does not assert that every historical definition remains byte-identical after later hardening.
+
+Production currently has 25 public base tables, and RLS is enabled on all 25. This read-only inventory made no schema or data changes.
+
+### Current reconciliation decision
+
+The remaining differences do not justify bulk migration replay or migration-ledger rewriting. Keep the Production and Staging histories separate. Before declaring a canonical rebuild ready, preserve the recovered historical SQL payloads as non-executable archive material, resolve the Storage ACL provenance discrepancy, and validate the clean-build chain against a disposable project. `db push`, `migration up`, and `--include-all` remain blocked pending that work.
