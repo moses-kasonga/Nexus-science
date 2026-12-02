@@ -3,6 +3,7 @@
 
 create table if not exists public.feedback_reply_deliveries (
   idempotency_key uuid primary key,
+  request_fingerprint text not null,
   root_message_id uuid not null,
   admin_id uuid not null,
   subject text not null check (char_length(btrim(subject)) between 3 and 160),
@@ -22,6 +23,23 @@ create table if not exists public.feedback_reply_deliveries (
       (status <> 'sent' and sent_at is null)
     )
 );
+
+alter table public.feedback_reply_deliveries
+  add column if not exists request_fingerprint text;
+
+update public.feedback_reply_deliveries d
+set request_fingerprint = md5(
+  d.root_message_id::text
+  || char_length(d.subject)::text || ':' || d.subject
+  || char_length(d.body)::text || ':' || d.body
+)
+where d.request_fingerprint is null;
+
+alter table public.feedback_reply_deliveries
+  alter column request_fingerprint set not null;
+
+create unique index if not exists feedback_reply_deliveries_payload_fingerprint_uidx
+  on public.feedback_reply_deliveries (root_message_id, admin_id, request_fingerprint);
 
 create index if not exists feedback_reply_deliveries_root_created_idx
   on public.feedback_reply_deliveries (root_message_id, created_at desc);
@@ -48,6 +66,7 @@ as $$
 declare
   v_row public.feedback_reply_deliveries%rowtype;
   v_inserted integer;
+  v_fingerprint text;
   v_root public.feedback_messages%rowtype;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then
@@ -79,19 +98,33 @@ begin
     raise exception 'root_feedback_message_not_found' using errcode = 'P0002';
   end if;
 
+  v_fingerprint := md5(
+    p_root_message_id::text
+    || char_length(btrim(p_subject))::text || ':' || btrim(p_subject)
+    || char_length(btrim(p_body))::text || ':' || btrim(p_body)
+  );
+
   insert into public.feedback_reply_deliveries (
-    idempotency_key, root_message_id, admin_id, subject, body
+    idempotency_key, request_fingerprint, root_message_id, admin_id, subject, body
   )
   values (
-    p_idempotency_key, p_root_message_id, p_admin_id, btrim(p_subject), btrim(p_body)
+    p_idempotency_key, v_fingerprint, p_root_message_id, p_admin_id,
+    btrim(p_subject), btrim(p_body)
   )
-  on conflict (idempotency_key) do nothing;
+  on conflict do nothing;
 
   get diagnostics v_inserted = row_count;
 
   select * into v_row
   from public.feedback_reply_deliveries d
   where d.idempotency_key = p_idempotency_key
+     or (
+       d.root_message_id = p_root_message_id
+       and d.admin_id = p_admin_id
+       and d.request_fingerprint = v_fingerprint
+     )
+  order by (d.idempotency_key = p_idempotency_key) desc
+  limit 1
   for update;
 
   if v_row.admin_id <> p_admin_id
