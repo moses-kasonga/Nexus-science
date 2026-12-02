@@ -10,7 +10,7 @@ create table if not exists public.feedback_reply_deliveries (
   status text not null default 'pending'
     check (status in ('pending', 'sent', 'uncertain')),
   provider_message_id text,
-  reply_message_id uuid references public.feedback_messages(id) on delete set null,
+  reply_message_id uuid,
   last_error_code text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
