@@ -117,3 +117,15 @@ The validation database's `schema_migrations` entries use `test_*` labels and in
 ### Remaining non-schema configuration
 
 The disposable project does not reproduce project-level Auth settings, Storage buckets/policies, Edge Function deployments/secrets, Vercel environment variables, or SMTP configuration. These must be handled separately and verified before any production release. The staging Security Advisor also reports leaked-password protection disabled; that project-level Auth setting is not represented by SQL migrations and remains a manual dashboard action.
+
+
+## Production Edge Function remediation log (2026-12-02)
+
+The following production-only updates were deployed individually after inspecting the live deployed source. Exact deployed source snapshots are tracked under `supabase/production-overrides/2026-12-02/`.
+
+| Function | Production version | Change | Verification |
+| --- | ---: | --- | --- |
+| `translate-published-course` | 8 → 9 | Recheck current profile role, published-course status, and teacher assignment after Gemini returns and immediately before each privileged translation upsert. | Retrieved deployed version 9; confirmed JWT verification remains enabled and revalidation precedes the upsert. |
+| `send-feedback-reply` | 10 → 11 | Recheck the caller's current admin role immediately before the SMTP send side effect. | Retrieved deployed version 11; confirmed the existing manual bearer-token authentication mode remains unchanged and revalidation precedes SMTP send. |
+
+These are authorization-hardening changes. No database rows were modified by the deployments. Runtime SMTP delivery, browser CORS behavior, and Gemini translation were not invoked as part of this deployment verification. The existing feedback SMTP-before-database persistence/idempotency limitation remains open.
