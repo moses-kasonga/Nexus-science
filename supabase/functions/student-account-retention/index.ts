@@ -7,6 +7,11 @@ const json = (body: unknown, status = 200) =>
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
 
+function isAuthUserNotFound(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  return (error as { status?: unknown }).status === 404;
+}
+
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[char] ?? char));
@@ -248,67 +253,52 @@ Deno.serve(async (request: Request) => {
         { p_case_id: task.case_id },
       );
       if (authorizationError || deletionAuthorized !== true) {
-        // A newer sign-in, role change, or staff assignment stopped deletion.
-        failed += authorizationError ? 1 : 0;
-        continue;
-      }
-      const { data: prepared, error: prepareError } = await service.rpc(
-        "prepare_student_account_anonymization",
-        { p_case_id: task.case_id },
-      );
-      if (prepareError || prepared !== true) {
-        if (prepareError) {
-          console.error("Retention anonymization preparation failed", prepareError.code ?? "database_error");
+        if (authorizationError) {
+          console.error("Retention deletion authorization failed", authorizationError.code ?? "database_error");
           await service.rpc("mark_student_retention_delete_failed", {
-            p_case_id: task.case_id, p_error_code: "anonymization_failed",
+            p_case_id: task.case_id, p_error_code: "retention_processing_failed",
           });
           failed += 1;
         }
-        // A role/activity/staff safeguard may have moved the case to a terminal
-        // or blocked state. Never delete Auth without successful preparation.
         continue;
       }
 
-      const { data: userData, error: userError } = await service.auth.admin.getUserById(task.user_id);
-      if (userError || !userData.user) {
-        const { error: finalizeError } = await service.rpc(
-          "finalize_student_account_anonymization",
-          { p_case_id: task.case_id },
-        );
-        if (finalizeError) {
-          await service.rpc("mark_student_retention_delete_failed", {
-            p_case_id: task.case_id, p_error_code: "anonymization_failed",
-          });
-          failed += 1;
-        } else anonymized += 1;
-        continue;
-      }
-
+      // Critical ordering: academic rows remain untouched until Auth deletion
+      // is confirmed. The recovery-aware finalizer handles anonymization itself.
       const { error: deleteError } = await service.auth.admin.deleteUser(task.user_id);
       if (deleteError) {
-        const { data: afterDelete } = await service.auth.admin.getUserById(task.user_id);
-        if (afterDelete.user) {
-          await service.rpc("mark_student_retention_delete_failed", {
-            p_case_id: task.case_id, p_error_code: "auth_delete_failed",
-          });
-          failed += 1;
-          continue;
-        }
-      } else {
-        deleted += 1;
+        console.error("Retention Auth deletion returned an error", deleteError.code ?? "auth_delete_failed");
       }
+
+      // Only a confirmed absence permits finalization. A transient Auth API
+      // error is not proof that the identity has been deleted.
+      const { data: afterDelete, error: verifyError } = await service.auth.admin.getUserById(task.user_id);
+      const authUserAbsent =
+        (!verifyError && !afterDelete.user) || isAuthUserNotFound(verifyError);
+
+      if (!authUserAbsent) {
+        await service.rpc("mark_student_retention_delete_failed", {
+          p_case_id: task.case_id, p_error_code: "auth_delete_failed",
+        });
+        failed += 1;
+        continue;
+      }
+
+      if (!deleteError) deleted += 1;
 
       const { error: finalizeError } = await service.rpc(
         "finalize_student_account_anonymization",
         { p_case_id: task.case_id },
       );
       if (finalizeError) {
-        console.error("Retention anonymization failed", finalizeError.code ?? "database_error");
+        console.error("Retention anonymization failed after Auth deletion", finalizeError.code ?? "database_error");
         await service.rpc("mark_student_retention_delete_failed", {
           p_case_id: task.case_id, p_error_code: "anonymization_failed",
         });
         failed += 1;
-      } else anonymized += 1;
+      } else {
+        anonymized += 1;
+      }
       continue;
     }
 
