@@ -369,3 +369,32 @@ Rollback-only integration test against the existing published course confirmed:
 All test changes were rolled back. Post-test counts remained 1 course, 1 schedule, 1 lesson, 2 enrollments, 1 attempt and 2 results. No live course was archived or deleted.
 
 The admin UI in `src/pages/admin/AdminCourses.tsx` now offers archive and restore actions with required reasons and displays archived courses separately. The active course list only displays non-archived courses. `src/lib/adminData.ts` uses the RPCs and reads archive status; no direct course delete helper remains.
+
+
+## Student-account retention worker recovery-order fix (Staging, 2026-12-02)
+
+The Staging Edge Function `student-account-retention` was deployed as version **6** (`verify_jwt=false`, unchanged token-authenticated worker endpoint). The new source is committed at `supabase/functions/student-account-retention/index.ts`.
+
+The delete lifecycle is now:
+1. Re-authorize the claimed retention case immediately before deletion.
+2. Call `auth.admin.deleteUser(user_id)` without first calling `prepare_student_account_anonymization()`.
+3. Confirm that Auth no longer returns the user. Only an explicit 404 or a successful response with no user is treated as proof of absence; network/5xx errors do not count as deletion.
+4. Only after confirmed absence, call the recovery-aware `finalize_student_account_anonymization(case_id)`.
+5. If deletion or finalization fails, call `mark_student_retention_delete_failed`. That RPC checks whether the Auth user still exists and records either `delete_failed` or `auth_deleted_pending_anonymization`, allowing the claim RPC to retry the correct phase.
+
+Static post-deployment checks confirmed version 6 is active, the prepare call is absent, Auth deletion precedes Auth-absence verification, which precedes finalization, and the finalization/deletion failure markers remain present.
+
+### Rollback-only recovery test
+
+A synthetic retention case with a random UUID that does not exist in Auth was inserted inside a transaction in Staging with status `auth_deleted_pending_anonymization` and `anonymization_prepared_at IS NULL`. The finalizer returned successfully and produced:
+- status `anonymized`
+- `user_id IS NULL`
+- a new pseudonymous ID
+- a non-null finalization timestamp
+- a registry row with `subject_kind='anonymized'`
+
+The entire test was rolled back. No real Auth user, retention case, or academic record was deleted or changed.
+
+**Cron remains paused:** `nexus-student-account-retention`, job id 1, schedule `*/10 * * * *`, `active=false`. The sole real Staging case remains `awaiting_email_confirmation`, with no notice sent and no anonymization prepared. No worker invocation was made against that real case.
+
+Residual operational limit: Auth deletion and academic finalization are separate systems and cannot be one atomic transaction. The worker now guarantees academic mutation only after Auth absence is confirmed, and retries finalization safely. A narrow sign-in race remains between the final eligibility check and the remote Auth deletion request; the scheduled worker remains paused until additional end-to-end testing and explicit reactivation approval.
