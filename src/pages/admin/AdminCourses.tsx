@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { addSchedule, assignTeacher, deleteLesson, deleteSchedule, listAllCourses, listCourseLessons, listPeople, personName, saveCourse, saveLesson, setScheduleStatus, unassignTeacher, type AdminCourse, type AdminSchedule, type PersonRow } from "../../lib/adminData";
+import { addSchedule, assignTeacher, archiveCourse, unarchiveCourse, deleteLesson, deleteSchedule, listAllCourses, listCourseLessons, listPeople, personName, saveCourse, saveLesson, setScheduleStatus, unassignTeacher, type AdminCourse, type AdminSchedule, type PersonRow } from "../../lib/adminData";
 import { Feedback, dayLabel, errorText } from "./shared";
 import { dateLocale, useLanguage, useT } from "../../lib/i18n";
 
@@ -105,7 +105,7 @@ function LessonManager({ courseId, busy, onRun }: { courseId: string; busy: bool
 
 export default function AdminCourses({ adminId }: { adminId: string }) {
   const locale = dateLocale[useLanguage()];
-  const t = useT({fr:{courses:"Cours",new:"Nouveau cours",loading:"Chargement…",none:"Aucun cours pour le moment.",published:"Publié",draft:"Brouillon",scheduled:"Planifiée",cancelled:"Annulée",edit:"Modifier",unpublish:"Dépublier",publish:"Publier",remove:"Supprimer",confirmCourse:"Supprimer définitivement « {name} », ses sessions, ses leçons et ses inscriptions ?",sessions:"Sessions",noSessions:"Aucune session.",sessionState:"État de la session",deleteSession:"Supprimer cette session ?",teachers:"Enseignants du cours",noTeachers:"Aucun enseignant attribué.",removeTeacher:"Retirer",assign:"Attribuer un enseignant",choose:"Choisir…",assignButton:"Attribuer",noneAvailable:"Aucun enseignant disponible : invitez-en un depuis l'onglet « Enseignants ».",deleteDisabled:"La suppression physique des formations est suspendue afin de protéger les inscriptions et les historiques académiques. L’archivage remplacera cette action."},en:{courses:"Courses",new:"New course",loading:"Loading…",none:"No courses yet.",published:"Published",draft:"Draft",scheduled:"Scheduled",cancelled:"Cancelled",edit:"Edit",unpublish:"Unpublish",publish:"Publish",remove:"Delete",confirmCourse:"Permanently delete “{name}”, its sessions, lessons and enrollments?",sessions:"Sessions",noSessions:"No sessions.",sessionState:"Session status",deleteSession:"Delete this session?",teachers:"Course teachers",noTeachers:"No teacher assigned.",removeTeacher:"Remove",assign:"Assign a teacher",choose:"Choose…",assignButton:"Assign",noneAvailable:"No teacher available. Invite one from the Teachers tab.",deleteDisabled:"Physical course deletion is disabled to protect enrollments and academic history. Archiving will replace this action."},pt:{courses:"Cursos",new:"Novo curso",loading:"A carregar…",none:"Ainda não existem cursos.",published:"Publicado",draft:"Rascunho",scheduled:"Agendada",cancelled:"Cancelada",edit:"Editar",unpublish:"Retirar publicação",publish:"Publicar",remove:"Eliminar",confirmCourse:"Eliminar definitivamente « {name} », as suas sessões, aulas e inscrições?",sessions:"Sessões",noSessions:"Não existem sessões.",sessionState:"Estado da sessão",deleteSession:"Eliminar esta sessão?",teachers:"Professores do curso",noTeachers:"Nenhum professor atribuído.",removeTeacher:"Retirar",assign:"Atribuir um professor",choose:"Escolher…",assignButton:"Atribuir",noneAvailable:"Não há professores disponíveis: convide um no separador « Professores ».",deleteDisabled:"A eliminação física dos cursos está suspensa para proteger as inscrições e o histórico académico. O arquivamento substituirá esta ação."},es:{courses:"Cursos",new:"Nuevo curso",loading:"Cargando…",none:"Todavía no hay cursos.",published:"Publicado",draft:"Borrador",scheduled:"Programada",cancelled:"Cancelada",edit:"Editar",unpublish:"Retirar publicación",publish:"Publicar",remove:"Eliminar",confirmCourse:"¿Eliminar definitivamente « {name} », sus sesiones, lecciones e inscripciones?",sessions:"Sesiones",noSessions:"No hay sesiones.",sessionState:"Estado de la sesión",deleteSession:"¿Eliminar esta sesión?",teachers:"Profesores del curso",noTeachers:"No hay profesores asignados.",removeTeacher:"Retirar",assign:"Asignar un profesor",choose:"Elegir…",assignButton:"Asignar",noneAvailable:"No hay profesores disponibles: invita a uno desde la pestaña « Profesores ».",deleteDisabled:"La eliminación física de cursos está desactivada para proteger las inscripciones y el historial académico. El archivado sustituirá esta acción."}});
+  const t = useT({fr:{courses:"Cours",new:"Nouveau cours",loading:"Chargement…",none:"Aucun cours pour le moment.",published:"Publié",draft:"Brouillon",scheduled:"Planifiée",cancelled:"Annulée",edit:"Modifier",unpublish:"Dépublier",publish:"Publier",remove:"Supprimer",confirmCourse:"Supprimer définitivement « {name} », ses sessions, ses leçons et ses inscriptions ?",sessions:"Sessions",noSessions:"Aucune session.",sessionState:"État de la session",deleteSession:"Supprimer cette session ?",teachers:"Enseignants du cours",noTeachers:"Aucun enseignant attribué.",removeTeacher:"Retirer",assign:"Attribuer un enseignant",choose:"Choisir…",assignButton:"Attribuer",noneAvailable:"Aucun enseignant disponible : invitez-en un depuis l'onglet « Enseignants ».",archiveNotice:"L’archivage dépublie une formation sans supprimer ses leçons, inscriptions ni évaluations. Les élèves déjà inscrits conservent leur accès.",archive:"Archiver",archived:"Formations archivées",unarchive:"Restaurer",confirmArchive:"Archiver « {name} » ? Les inscriptions et l’historique seront conservés.",archiveReason:"Motif de l’archivage (minimum 3 caractères)",unarchiveReason:"Motif de la restauration (minimum 3 caractères)",activeNone:"Aucun cours actif pour le moment.",willRestorePublished:"Sera restauré comme publié",willRestoreDraft:"Sera restauré comme brouillon"},en:{courses:"Courses",new:"New course",loading:"Loading…",none:"No courses yet.",published:"Published",draft:"Draft",scheduled:"Scheduled",cancelled:"Cancelled",edit:"Edit",unpublish:"Unpublish",publish:"Publish",remove:"Delete",confirmCourse:"Permanently delete “{name}”, its sessions, lessons and enrollments?",sessions:"Sessions",noSessions:"No sessions.",sessionState:"Session status",deleteSession:"Delete this session?",teachers:"Course teachers",noTeachers:"No teacher assigned.",removeTeacher:"Remove",assign:"Assign a teacher",choose:"Choose…",assignButton:"Assign",noneAvailable:"No teacher available. Invite one from the Teachers tab.",archiveNotice:"Archiving unpublishes a course without deleting its lessons, enrollments or assessments. Existing enrolled students keep their access.",archive:"Archive",archived:"Archived courses",unarchive:"Restore",confirmArchive:"Archive “{name}”? Enrollments and academic history will be preserved.",archiveReason:"Reason for archiving (at least 3 characters)",unarchiveReason:"Reason for restoration (at least 3 characters)",activeNone:"No active courses at the moment.",willRestorePublished:"Will be restored as published",willRestoreDraft:"Will be restored as a draft"},pt:{courses:"Cursos",new:"Novo curso",loading:"A carregar…",none:"Ainda não existem cursos.",published:"Publicado",draft:"Rascunho",scheduled:"Agendada",cancelled:"Cancelada",edit:"Editar",unpublish:"Retirar publicação",publish:"Publicar",remove:"Eliminar",confirmCourse:"Eliminar definitivamente « {name} », as suas sessões, aulas e inscrições?",sessions:"Sessões",noSessions:"Não existem sessões.",sessionState:"Estado da sessão",deleteSession:"Eliminar esta sessão?",teachers:"Professores do curso",noTeachers:"Nenhum professor atribuído.",removeTeacher:"Retirar",assign:"Atribuir um professor",choose:"Escolher…",assignButton:"Atribuir",noneAvailable:"Não há professores disponíveis: convide um no separador « Professores ».",archiveNotice:"O arquivamento retira a publicação sem eliminar aulas, inscrições ou avaliações. Os alunos já inscritos mantêm o acesso.",archive:"Arquivar",archived:"Cursos arquivados",unarchive:"Restaurar",confirmArchive:"Arquivar « {name} »? As inscrições e o histórico serão preservados.",archiveReason:"Motivo do arquivamento (mínimo de 3 caracteres)",unarchiveReason:"Motivo da restauração (mínimo de 3 caracteres)",activeNone:"Não existem cursos ativos neste momento.",willRestorePublished:"Será restaurado como publicado",willRestoreDraft:"Será restaurado como rascunho"},es:{courses:"Cursos",new:"Nuevo curso",loading:"Cargando…",none:"Todavía no hay cursos.",published:"Publicado",draft:"Borrador",scheduled:"Programada",cancelled:"Cancelada",edit:"Editar",unpublish:"Retirar publicación",publish:"Publicar",remove:"Eliminar",confirmCourse:"¿Eliminar definitivamente « {name} », sus sesiones, lecciones e inscripciones?",sessions:"Sesiones",noSessions:"No hay sesiones.",sessionState:"Estado de la sesión",deleteSession:"¿Eliminar esta sesión?",teachers:"Profesores del curso",noTeachers:"No hay profesores asignados.",removeTeacher:"Retirar",assign:"Asignar un profesor",choose:"Elegir…",assignButton:"Asignar",noneAvailable:"No hay profesores disponibles: invita a uno desde la pestaña « Profesores ».",archiveNotice:"El archivado retira la publicación sin eliminar lecciones, inscripciones ni evaluaciones. Los alumnos ya inscritos mantienen el acceso.",archive:"Archivar",archived:"Cursos archivados",unarchive:"Restaurar",confirmArchive:"¿Archivar « {name} »? Se conservarán las inscripciones y el historial.",archiveReason:"Motivo del archivado (mínimo 3 caracteres)",unarchiveReason:"Motivo de la restauración (mínimo 3 caracteres)",activeNone:"No hay cursos activos en este momento.",willRestorePublished:"Se restaurará como publicado",willRestoreDraft:"Se restaurará como borrador"}});
   const [courses, setCourses] = useState<AdminCourse[] | null>(null);
   const [people, setPeople] = useState<PersonRow[]>([]);
   const [editing, setEditing] = useState<AdminCourse | "new" | null>(null);
@@ -125,20 +125,22 @@ export default function AdminCourses({ adminId }: { adminId: string }) {
 
   const teachers = people.filter((person) => person.role === "teacher");
   const byId = new Map(people.map((person) => [person.id, person]));
+  const activeCourses = (courses ?? []).filter((course) => !course.archived_at);
+  const archivedCourses = (courses ?? []).filter((course) => Boolean(course.archived_at));
 
   return (
     <div>
       <div className="row between"><h2>{t.courses}</h2>{!editing && <button className="btn primary small" onClick={() => setEditing("new")}>{t.new}</button>}</div>
       <Feedback error={error} />
-      <p className="notice">{t.deleteDisabled}</p>
+      <p className="notice">{t.archiveNotice}</p>
       {editing && (
         <CourseForm initial={editing === "new" ? undefined : editing} busy={busy} onCancel={() => setEditing(null)}
           onSave={(value) => void run(async () => { await saveCourse({ ...value, id: editing === "new" ? undefined : editing.id }, adminId); setEditing(null); })} />
       )}
       {courses === null && <p className="muted" role="status">{t.loading}</p>}
-      {courses?.length === 0 && !editing && <p className="notice">{t.none}</p>}
+      {courses !== null && activeCourses.length === 0 && !editing && <p className="notice">{t.activeNone}</p>}
       <ul className="stack">
-        {courses?.map((course) => {
+        {activeCourses.map((course) => {
           const assigned = course.course_teachers.map((item) => item.teacher_id);
           const available = teachers.filter((teacher) => !assigned.includes(teacher.id));
           return (
@@ -151,6 +153,15 @@ export default function AdminCourses({ adminId }: { adminId: string }) {
               <div className="row">
                 <button className="btn small" disabled={busy} onClick={() => setEditing(course)}>{t.edit}</button>
                 <button className="btn small" disabled={busy} onClick={() => void run(() => saveCourse({ id: course.id, name: course.name, category: course.category, description: course.description ?? "", published: !course.published }, adminId))}>{course.published ? t.unpublish : t.publish}</button>
+                <button
+                  className="btn small"
+                  disabled={busy}
+                  onClick={() => {
+                    if (!window.confirm(t.confirmArchive.replace("{name}", course.name))) return;
+                    const reason = window.prompt(t.archiveReason);
+                    if (reason && reason.trim().length >= 3) void run(() => archiveCourse(course.id, reason));
+                  }}
+                >{t.archive}</button>
                 
               </div>
 
@@ -190,6 +201,31 @@ export default function AdminCourses({ adminId }: { adminId: string }) {
           );
         })}
       </ul>
+
+      {archivedCourses.length > 0 && (
+        <section className="panel" aria-labelledby="archived-courses-title">
+          <h3 id="archived-courses-title">{t.archived}</h3>
+          <ul className="stack tight">
+            {archivedCourses.map((course) => (
+              <li key={course.id} className="row between">
+                <div>
+                  <strong>{course.name}</strong>
+                  <p className="muted small-text">{course.category}</p>
+                  <p className="muted small-text">{course.published_before_archive ? t.willRestorePublished : t.willRestoreDraft}</p>
+                </div>
+                <button
+                  className="btn small"
+                  disabled={busy}
+                  onClick={() => {
+                    const reason = window.prompt(t.unarchiveReason);
+                    if (reason && reason.trim().length >= 3) void run(() => unarchiveCourse(course.id, reason));
+                  }}
+                >{t.unarchive}</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
