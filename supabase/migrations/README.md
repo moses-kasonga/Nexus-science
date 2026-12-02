@@ -243,3 +243,10 @@ Migration `20261202061419_make_course_enrollment_concurrency_idempotent` updates
 - The existing student-role and published-course checks are retained.
 
 Before applying the function, Production was checked for duplicate course/student pairs; none existed. A rollback-only student-context test confirmed the RPC returns the existing enrollment ID and does not create a second row. A teacher-context test confirmed non-students are rejected. The post-check found zero duplicate pairs. A two-session load test was not run.
+
+
+### Published-assessment deletion rule (2026-12-02)
+
+Migration `20261202061529_prevent_deletion_of_published_assessments` extends the database delete guard: a published assessment cannot be physically deleted even when no attempt/result exists yet. Any assessment with attempt or result history remains protected as before. The error directs administrators to archive rather than delete.
+
+A rollback-only admin-context delete attempt against the current published assessment was rejected with SQLSTATE `55000`; no record was removed.
