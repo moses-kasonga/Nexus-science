@@ -195,3 +195,13 @@ The following Production migrations were applied:
 - A simulated student successfully retrieved their own published review (3 questions).
 - Academic table counts remained unchanged after the rollback-only tests: 1 attempt, 3 responses, 2 result rows. The existing result without a corresponding attempt was preserved.
 - A successful end-to-end submission against a future-dated, unpublished-results assessment was not attempted because Production currently has no eligible live assessment fixture. Runtime UI testing remains outstanding.
+
+
+## Production admin RPC alignment (2026-12-02)
+
+Migration `20261202060724_align_admin_application_and_moise_stats_guards` updates `review_candidate_application` and `moise_nexus_admin_stats` to use the canonical `public.current_user_is_admin()` predicate. Both remain `SECURITY DEFINER` with `search_path = ''`; execute remains available to authenticated clients because these are application RPCs, but non-admin calls are rejected internally.
+
+A rollback-only student-context test confirmed:
+- Candidate review is denied before the target row can be changed.
+- MOÏSE admin statistics return SQLSTATE `42501` for a non-admin.
+- Candidate-application row count remained unchanged (zero at test time).
