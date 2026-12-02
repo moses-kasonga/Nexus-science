@@ -205,3 +205,14 @@ A rollback-only student-context test confirmed:
 - Candidate review is denied before the target row can be changed.
 - MOÏSE admin statistics return SQLSTATE `42501` for a non-admin.
 - Candidate-application row count remained unchanged (zero at test time).
+
+
+## Production assessment-history integrity guard (2026-12-02)
+
+Migration `20261202060925_preserve_assessment_history_and_publication_integrity` brings the Staging-tested academic-history protections to Production:
+
+- Adds `prevent_assessment_delete_with_history` so an assessment with any attempt or result cannot be physically deleted. This also blocks deleting a course whose cascade would remove such an assessment.
+- Expands `validate_assessment_publication` to prevent retracting published results, reject creating already-published assessments, lock an assessment's definition and settings once attempts/results exist, and require all written responses to be graded before publishing results.
+- Retains the existing draft-to-publication checks for question completeness, answer options and answer keys.
+
+Rollback-only admin-context verification attempted to delete the live assessment, delete its parent course (cascade path), change its due date, and retract result publication. All four operations were rejected by the expected guards. After rollback, Production counts remained unchanged: 1 course, 1 assessment, 1 attempt, 3 responses, 2 results. No academic row was changed or deleted.
