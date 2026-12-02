@@ -419,9 +419,11 @@ The project scope was changed to `ssoProtection.deploymentType = "preview"` whil
 
 Read-back confirmed the setting is `enabled=true, deploymentType=preview`. The existing Production deployment `dpl_3p2LEizeKNa7GrAVWJAVVXEqZH3c` remained `READY` with alias `nexus-science-rho.vercel.app`; the newer Preview deployment is separately aliased to the branch deployment hostname. External browser login was not tested in this run.
 
-### Remaining Vercel Preview secret visibility issue
+### Vercel Preview secret visibility corrected
 
-The Preview-only environment variable `MOISE_VERCEL_PROTECTION_BYPASS_SECRET` remains stored as an encrypted value with Config/readable visibility and is flagged by Vercel as `readable-secret`. Its value was never retrieved or displayed. An attempt to convert it through the Vercel environment-variable connector was rejected because the connector schema does not expose the required `visibility=secret` field; no change was applied. Production's corresponding variable is already a Secret. Convert the Preview variable to Secret through the Vercel Dashboard or a compatible Vercel CLI/API path, without changing its value.
+The Preview-only environment variable `MOISE_VERCEL_PROTECTION_BYPASS_SECRET` was updated in place without changing its 32-character value. Vercel read-back confirms `type=sensitive`, `visibility=secret`, target `preview`, and an empty `securityIssues` list. The value was never printed or exposed. A fresh protected Preview deployment `dpl_CoRKShfZ82i1BLvKgHJXxxtpaEyb` from commit `00258889e1ae824ea5e39f8a847f4ca1ece2fd5c` reached `READY`, so the new Preview deployment receives the corrected secret configuration.
+
+Staging `send-feedback-reply` was deployed as version **2**, preserving its existing `verify_jwt=true` setting. The protected Preview deployment is separate from the public Production deployment. The Production `send-feedback-reply` remains version **12** with `verify_jwt=false` and manual Bearer-token validation.
 
 ### MOÏSE quota migration version reconciliation (2026-12-02)
 
