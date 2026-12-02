@@ -162,3 +162,14 @@ A rollback-only test with a simulated student identity confirmed:
 - A non-admin role change is rejected by the profile trigger.
 - Homepage publication is rejected with SQLSTATE `42501` for a non-admin.
 No changes were committed by these test transactions.
+
+
+## Production teacher-invitation validation fix (2026-12-02)
+
+Migration `20261202060033_fix_teacher_invitation_email_validation` replaces the broken double-escaped domain separator in `create_teacher_invitation(text)` with the explicit character class `[.]`. The replacement also adopts the verified Staging safeguards: reject null and over-254-character addresses, take a transaction-scoped advisory lock by normalized email, and revoke only pending unexpired invitations for the same normalized address before inserting the next invitation.
+
+Verification:
+- The former Production pattern rejected a normal `local@domain.tld` address; the corrected pattern accepts it.
+- A rollback-only admin-context smoke test successfully generated a valid invitation result and token, then rolled back the insert/revocation changes.
+- A rollback-only invalid-address test confirmed malformed input is rejected.
+- The final smoke-test invitation row count is zero; Production retains its pre-existing invitation history unchanged.
