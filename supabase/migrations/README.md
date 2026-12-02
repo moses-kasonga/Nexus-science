@@ -343,3 +343,29 @@ Migration `20261202063040_bind_teacher_invitation_preview_to_confirmed_account_e
 - the token is valid, unexpired, unused and unrevoked.
 
 The RPC remains executable by authenticated users because it is used by the application; anonymous execution is denied. A simulated existing teacher account received zero preview rows for a token-shaped input. Production currently has zero active invitations; the existing approved teacher application and consumed historical invitation were untouched, so a positive-path active invitation could not be tested without creating a synthetic invitation under a real user's identity.
+
+
+## Production reversible course archive workflow (2026-12-02)
+
+Migrations:
+- `20261202063302_add_reversible_course_archive_and_block_physical_delete`
+- `20261202063418_revoke_direct_course_delete_and_index_archive_audit_foreign_keys`
+
+Production courses now have `archived_at`, `archived_by`, `archive_reason`, and `published_before_archive`. The private `course_archive_history` journal is RLS-enabled, denies direct client access, and has an append-only trigger. Guard triggers enforce valid archive/unarchive state transitions and prohibit physical course deletion. Archived course content cannot be edited until an administrator restores the course.
+
+Admin RPCs:
+- `archive_course(course_id, reason)`: records the prior published state, unpublishes the course, records actor/time/reason.
+- `unarchive_course(course_id, reason)`: restores the exact previous published/draft state and records the restoration.
+- `get_course_archive_history(course_id, limit)`: admin-only read through a SECURITY DEFINER RPC.
+
+The existing `courses_admin_delete` RLS policy and authenticated DELETE table privilege were removed. Physical course deletion is therefore denied to authenticated clients and independently blocked by a database trigger.
+
+Rollback-only integration test against the existing published course confirmed:
+- Archiving sets `published=false` and stamps `archived_at`.
+- An already-enrolled student retains access through the active-enrollment access rule during archive.
+- The archive event is returned through the admin-only history RPC.
+- Unarchive restores the original published state.
+- Physical DELETE remains blocked.
+All test changes were rolled back. Post-test counts remained 1 course, 1 schedule, 1 lesson, 2 enrollments, 1 attempt and 2 results. No live course was archived or deleted.
+
+The admin UI in `src/pages/admin/AdminCourses.tsx` now offers archive and restore actions with required reasons and displays archived courses separately. The active course list only displays non-archived courses. `src/lib/adminData.ts` uses the RPCs and reads archive status; no direct course delete helper remains.
