@@ -232,3 +232,14 @@ A Vercel Preview deployment for this branch reached `READY`:
 - Preview environment variables were inspected without decrypting secrets; `VITE_SUPABASE_URL` and the publishable key are scoped to Staging for Preview. No Production domain was promoted or changed.
 
 The Preview build was verified as READY, but interactive authenticated browser testing of the new admin screen remains outstanding. Production frontend deployment is not yet performed.
+
+
+## Production enrollment RPC concurrency hardening (2026-12-02)
+
+Migration `20261202061419_make_course_enrollment_concurrency_idempotent` updates `public.enroll_in_course(uuid)` to use the existing unique constraint on `(course_id, student_id)` as the concurrency arbiter:
+- The first concurrent insert creates the enrollment.
+- A competing insert uses `ON CONFLICT DO NOTHING`, then reads the committed enrollment and returns its existing ID when active.
+- A revoked enrollment remains revoked and is still rejected; the RPC never reactivates it.
+- The existing student-role and published-course checks are retained.
+
+Before applying the function, Production was checked for duplicate course/student pairs; none existed. A rollback-only student-context test confirmed the RPC returns the existing enrollment ID and does not create a second row. A teacher-context test confirmed non-students are rejected. The post-check found zero duplicate pairs. A two-session load test was not run.
