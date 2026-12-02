@@ -250,3 +250,30 @@ Before applying the function, Production was checked for duplicate course/studen
 Migration `20261202061529_prevent_deletion_of_published_assessments` extends the database delete guard: a published assessment cannot be physically deleted even when no attempt/result exists yet. Any assessment with attempt or result history remains protected as before. The error directs administrators to archive rather than delete.
 
 A rollback-only admin-context delete attempt against the current published assessment was rejected with SQLSTATE `55000`; no record was removed.
+
+
+## Production teacher-invitation lifecycle hardening (2026-12-02)
+
+Migration `20261202061844_harden_teacher_invitation_application_lifecycle`:
+- Requires an authenticated, email-confirmed **student** profile to submit a teacher application.
+- Locks the invitation row while validating its token, normalized email, expiry, and unused/unrevoked state.
+- Makes the `mark_invitation_used` trigger fail closed unless the invitation is still valid at the moment of application insertion.
+- Requires admin approval to re-check that the applicant remains a student, has a confirmed email matching the invitation, and used a non-revoked invitation.
+- Uses the canonical admin predicate for approve/reject RPCs.
+- Removes direct client INSERT/UPDATE/DELETE paths on `teacher_applications`; submit/approve/reject remain controlled RPC workflows.
+- Removes direct INSERT/DELETE on `teacher_invitations`, while preserving admin SELECT and UPDATE so the existing UI can still list and revoke invitations.
+- Drops the now-unused `validate_teacher_invitation(uuid)` helper after removing its RLS dependency.
+
+Fresh Production state before applying the migration contained one teacher application, already approved; its profile was already role `teacher`, email confirmed, and linked invitation already consumed. That row and both historical invitations were not rewritten. Post-apply checks confirm the same one approved application remains. Direct DML grants are false for authenticated on teacher applications; invitation INSERT/DELETE are false while UPDATE remains true. Static function checks confirm the confirmed-email, row-lock, fail-closed trigger, student-role, and canonical admin conditions. A simulated student could not use the admin review RPC, and a teacher account could not start another teacher application. A full positive application lifecycle test using a real user's identity was not performed in Production; no test application or invitation was retained.
+
+## Production candidate-admission internal notes (2026-12-02)
+
+Migration `20261202062002_protect_candidate_internal_review_notes_and_admission_workflow`:
+- Adds `public.candidate_application_internal_notes` with a foreign key to the candidate application, decision status, note text, actor and timestamp.
+- Enables RLS; direct client INSERT/UPDATE/DELETE and all anon access are revoked. Authenticated users may SELECT only rows allowed by the admin-only policy using `current_user_is_admin()`.
+- Preserves legacy internal notes in `under_review`/`accepted` states before clearing those notes from the applicant-visible `candidate_applications.review_note`. Rejection reasons remain applicant-visible in `review_note`.
+- Requires a student profile for candidate submission, validates mandatory fields and a minimum motivation length, and rejects future birth dates.
+- Review transitions are row-locked and append internal notes for `under_review`/`accepted`; only a rejection reason remains in the applicant-visible field.
+- Aligns the candidate-applications admin SELECT policy with the canonical admin predicate.
+
+Production had zero candidate applications and no internal-note table before this migration; therefore the backfill moved zero rows. Post-migration counts remain zero candidate applications and zero internal notes. Privilege/RLS catalog checks confirm the internal-note table is readable only through the authenticated admin policy, with no client write privileges. A simulated student was denied access to the review RPC. A full create/review/visibility positive-path integration test was not run because the Production safety guard blocked creating a test candidate under a real student's identity; no real candidate data was created or altered.
