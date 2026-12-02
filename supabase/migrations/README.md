@@ -398,3 +398,15 @@ The entire test was rolled back. No real Auth user, retention case, or academic 
 **Cron remains paused:** `nexus-student-account-retention`, job id 1, schedule `*/10 * * * *`, `active=false`. The sole real Staging case remains `awaiting_email_confirmation`, with no notice sent and no anonymization prepared. No worker invocation was made against that real case.
 
 Residual operational limit: Auth deletion and academic finalization are separate systems and cannot be one atomic transaction. The worker now guarantees academic mutation only after Auth absence is confirmed, and retries finalization safely. A narrow sign-in race remains between the final eligibility check and the remote Auth deletion request; the scheduled worker remains paused until additional end-to-end testing and explicit reactivation approval.
+
+## Production translation Edge Function CORS hardening (2026-12-02)
+
+The Production Edge Function `translate-published-course` is deployed as version **10** with `verify_jwt=true` unchanged.
+
+The Production-only source snapshot is `supabase/production-overrides/2026-12-02/translate-published-course/index.ts`. Browser origins are restricted to the two stable Production aliases confirmed by the Vercel deployment:
+- `https://nexus-science-rho.vercel.app`
+- `https://nexus-science-mkasongajunior-6102.vercel.app`
+
+The function rejects requests carrying any other non-empty Origin, returns `Vary: Origin`, and no longer emits a wildcard `Access-Control-Allow-Origin`. The Preview source at `supabase/functions/translate-published-course/index.ts` remains branch-specific and was not changed or copied into Production.
+
+Post-deployment source verification confirmed version 10, both exact origins, disallowed-origin rejection, dynamic preflight headers, and `verify_jwt=true`. A real browser OPTIONS/POST translation smoke test remains outstanding.
