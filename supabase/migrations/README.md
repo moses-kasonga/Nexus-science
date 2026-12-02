@@ -311,3 +311,13 @@ Migration `20261202062725_lock_enrollment_authorization_and_pin_is_admin_search_
 - Pins the legacy invoker `public.is_admin()` to `search_path = ''`; all referenced objects are schema-qualified.
 
 Verification confirmed the function contains both authorization locks and preserves anon EXECUTE=false/authenticated EXECUTE=true. A rollback-only student call returned their existing enrollment ID; a simulated teacher call was rejected. A two-session concurrency load test and an actual simultaneous unpublish-vs-enroll test have not been run.
+
+
+## Production trigger-function RPC exposure closure (2026-12-02)
+
+Migration `20261202062859_revoke_direct_execution_of_assessment_delete_trigger_function` revokes direct `EXECUTE` on `public.prevent_assessment_delete_with_history()` from `PUBLIC`, `anon`, `authenticated`, and `service_role`. This function is only needed as a trigger implementation and does not need to be exposed as a PostgREST RPC. The trigger remains attached to `public.assessments`.
+
+Verification:
+- Catalog privilege checks show direct EXECUTE false for anon, authenticated and service_role.
+- The assessment DELETE trigger remains attached.
+- A rollback-only DELETE attempt against the current published assessment was rejected by the trigger with SQLSTATE `55000`; no data was removed.
