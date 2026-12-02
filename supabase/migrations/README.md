@@ -459,3 +459,29 @@ The discrepancy is not equivalent to 41 unapplied migrations:
 - Older November 8–13 repository files and the historical October Production versions also use different migration naming/version histories.
 
 The newly applied `20261202064130_add_idempotent_feedback_reply_delivery` migration was individually recorded in `schema_migrations` on both Production and Staging only after its DDL and rollback-only tests succeeded. No bulk history repair was performed. `supabase db push`, `migration up`, and `--include-all` remain blocked until the older histories are reconciled file-by-file against live schema, function definitions, policies, triggers and actual deployment scope.
+
+
+## Production legacy migration entries without exact repository files (2026-12-02)
+
+A fresh read-only comparison of Production's `supabase_migrations.schema_migrations` against the complete, non-truncated recursive Git tree of `security/remediation-2026-11` found 37 applied ledger rows and 68 SQL migration files.
+
+The 27 applied entries from `20261116190716` onward have exact version-and-name-matched SQL files in the branch. The following ten earlier Production ledger entries do not have exact matching SQL files in the current branch:
+
+| Production version | Recorded name | Current classification |
+| --- | --- | --- |
+| `20261001044847` | `step1_security_rls_and_profile_trigger` | Historical Production entry; source file not present under this exact path/version |
+| `20261001060912` | `create_teacher_invitations_table` | Historical Production entry; source file not present under this exact path/version |
+| `20261001211331` | `fix_teacher_application_self_approval_gap` | Historical Production entry; source file not present under this exact path/version |
+| `20261002044722` | `course_and_lesson_access_control` | Historical Production entry; source file not present under this exact path/version |
+| `20261002044757` | `fix_courses_select_enrollment` | Historical Production entry; source file not present under this exact path/version |
+| `20261002052039` | `secure_teacher_invitation_link` | Historical Production entry; source file not present under this exact path/version |
+| `20261002052117` | `fix_create_invitation_ambiguous_column` | Historical Production entry; source file not present under this exact path/version |
+| `20261002114817` | `teacher_application_approval_chain` | Historical Production entry; source file not present under this exact path/version |
+| `20261002183559` | `teacher_write_rights_courses_lessons` | Historical Production entry; source file not present under this exact path/version |
+| `20261115104239` | `moise_nexus_admin_stats` | Historical Production entry; source file not present under this exact path/version |
+
+The branch contains a later `20261108000000_baseline_schema.sql` and subsequent source migrations, but this comparison alone does **not** prove that every effect of these ten Production entries is fully represented by that baseline. Their original SQL must be recovered from Git history/backups or reconstructed and checked against the live catalog before a canonical clean-history rebuild is declared complete. Do not fabricate replacement files, rewrite ledger rows, or replay these entries.
+
+The other 41 repository files absent as exact Production ledger versions are not automatically pending Production migrations. They include historical source migrations, Staging-specific work (including the December 1 retention system, which remains Staging-only), and source changes whose effects were separately applied or superseded in Production. Classify each against its target environment and deployed schema before considering any migration action.
+
+The Staging ledger was separately re-read and contains 32 rows; it includes the 10 December 1 retention migrations and the shared `20261202064130_add_idempotent_feedback_reply_delivery` entry. Production and Staging both record the latter migration. No migration was applied or migration-history row changed during this inventory.
