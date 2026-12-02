@@ -216,3 +216,19 @@ Migration `20261202060925_preserve_assessment_history_and_publication_integrity`
 - Retains the existing draft-to-publication checks for question completeness, answer options and answer keys.
 
 Rollback-only admin-context verification attempted to delete the live assessment, delete its parent course (cascade path), change its due date, and retract result publication. All four operations were rejected by the expected guards. After rollback, Production counts remained unchanged: 1 course, 1 assessment, 1 attempt, 3 responses, 2 results. No academic row was changed or deleted.
+
+
+## Admin interface for institutional timezone and destructive-action restraint (2026-12-02)
+
+The branch now contains:
+- `src/pages/admin/AdminInstitutionSettings.tsx`: multilingual (FR/EN/PT/ES) screen for administrators to read/change the institution timezone and review the append-only change history. It uses only the guarded timezone RPCs; it never reads the private tables directly.
+- `src/App.tsx` and `src/components/admin/AdminLayout.tsx`: registered `/admin/parametres` and added the navigation link.
+- `src/pages/admin/AdminCourses.tsx`: removed the UI's direct permanent course-delete action and replaced it with a notice that physical deletion is suspended pending a proper archive workflow. Existing session/lesson management remains unchanged.
+
+A Vercel Preview deployment for this branch reached `READY`:
+- Deployment: `dpl_EsS6qTkL4xSjz9WJSiKsRCrdxg6T`
+- Commit: `10f7685732c50b1aec5e6c9c4a0035d699da37b3`
+- Preview URL: `https://nexus-science-ag7iu5y6q-mkasongajunior-6102.vercel.app`
+- Preview environment variables were inspected without decrypting secrets; `VITE_SUPABASE_URL` and the publishable key are scoped to Staging for Preview. No Production domain was promoted or changed.
+
+The Preview build was verified as READY, but interactive authenticated browser testing of the new admin screen remains outstanding. Production frontend deployment is not yet performed.
