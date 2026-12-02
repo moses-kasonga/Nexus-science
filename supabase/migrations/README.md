@@ -410,3 +410,15 @@ The Production-only source snapshot is `supabase/production-overrides/2026-12-02
 The function rejects requests carrying any other non-empty Origin, returns `Vary: Origin`, and no longer emits a wildcard `Access-Control-Allow-Origin`. The Preview source at `supabase/functions/translate-published-course/index.ts` remains branch-specific and was not changed or copied into Production.
 
 Post-deployment source verification confirmed version 10, both exact origins, disallowed-origin rejection, dynamic preflight headers, and `verify_jwt=true`. A real browser OPTIONS/POST translation smoke test remains outstanding.
+
+## Vercel Production access scope and Preview protection (2026-12-02)
+
+The NEXUS SCIENCE Vercel project had Vercel Authentication enabled with scope `all_except_custom_domains`. The project had only generated `.vercel.app` deployment domains and no custom Production domain, so the production app URL was also gated by team membership.
+
+The project scope was changed to `ssoProtection.deploymentType = "preview"` while keeping `ssoProtection.enabled = true`. This keeps Preview deployments protected and allows the Production deployment aliases to serve the public student-facing application. Application authentication and Supabase authorization/RLS remain the controls for student and administrator access.
+
+Read-back confirmed the setting is `enabled=true, deploymentType=preview`. The existing Production deployment `dpl_3p2LEizeKNa7GrAVWJAVVXEqZH3c` remained `READY` with alias `nexus-science-rho.vercel.app`; the newer Preview deployment is separately aliased to the branch deployment hostname. External browser login was not tested in this run.
+
+### Remaining Vercel Preview secret visibility issue
+
+The Preview-only environment variable `MOISE_VERCEL_PROTECTION_BYPASS_SECRET` remains stored as an encrypted value with Config/readable visibility and is flagged by Vercel as `readable-secret`. Its value was never retrieved or displayed. An attempt to convert it through the Vercel environment-variable connector was rejected because the connector schema does not expose the required `visibility=secret` field; no change was applied. Production's corresponding variable is already a Secret. Convert the Preview variable to Secret through the Vercel Dashboard or a compatible Vercel CLI/API path, without changing its value.
