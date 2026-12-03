@@ -1,6 +1,6 @@
 -- NEXUS SCIENCE student inactivity retention and pre-deletion notice.
 -- Security-sensitive objects stay in the non-exposed private schema.
--- This migration was applied to nexus-science-staging only.
+-- Production adaptation: database lifecycle core only; no scheduler or secrets are provisioned.
 
 
 CREATE SCHEMA IF NOT EXISTS private AUTHORIZATION postgres;
@@ -76,7 +76,7 @@ AS $function$
     WHERE u.id = p_user_id
   ) AS base_activity
   LEFT JOIN LATERAL (
-    SELECT pg_catalog.timezone('UTC', pg_catalog.max(s.refreshed_at)) AS refreshed_at
+    SELECT pg_catalog.max(s.refreshed_at) AS refreshed_at
     FROM auth.sessions AS s
     WHERE s.user_id = base_activity.id
   ) AS session_activity ON true
@@ -201,7 +201,7 @@ BEGIN
   FROM auth.users AS u
   JOIN public.profiles AS p ON p.id = u.id AND p.role = 'student'
   LEFT JOIN LATERAL (
-    SELECT pg_catalog.timezone('UTC', pg_catalog.max(s.refreshed_at)) AS refreshed_at
+    SELECT pg_catalog.max(s.refreshed_at) AS refreshed_at
     FROM auth.sessions AS s
     WHERE s.user_id = u.id
   ) AS session_activity ON true
