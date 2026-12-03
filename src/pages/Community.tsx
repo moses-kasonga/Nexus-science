@@ -164,6 +164,7 @@ export default function CommunityPage() {
   const [messageDraft, setMessageDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [liveSession, setLiveSession] = useState<LiveSessionInfo | null>(null);
+  const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [openingLive, setOpeningLive] = useState(false);
   const [pendingMembers, setPendingMembers] = useState<RosterMember[]>([]);
   const [activeMembers, setActiveMembers] = useState<RosterMember[]>([]);
@@ -257,6 +258,7 @@ export default function CommunityPage() {
 
   useEffect(() => {
     if (!selectedGroupId || !isMember) {
+      setLiveModalOpen(false);
       setMessages([]);
       setLiveSession(null);
       setPendingMembers([]);
@@ -368,6 +370,7 @@ export default function CommunityPage() {
       const { error: joinError } = await supabase.rpc("community_join_live_session", { p_session_id: liveSession.id });
       if (joinError) { setOpeningLive(false); setError(joinError.message); return; }
     }
+    setLiveModalOpen(true);
     setOpeningLive(false);
   };
 
@@ -542,7 +545,7 @@ export default function CommunityPage() {
                     : isModerator
                       ? <button className="community-button live" type="button" disabled={openingLive} onClick={() => void openLive(true)}>{t.startLive}</button>
                       : <span className="community-muted">{t.noLive}</span>}
-                  {liveSession && isModerator && <button className="community-button secondary" type="button" disabled={openingLive} onClick={() => void openLive(false)}>{t.open}</button>}
+                  
                 </div>
               </section>
 
@@ -606,12 +609,12 @@ export default function CommunityPage() {
         </main>
       </div>
 
-      {liveSession && isMember && (
+      {liveSession && isMember && liveModalOpen && (
         <LiveSession
           key={liveSession.id}
           groupId={selectedGroupId}
           sessionId={liveSession.id}
-          onClose={() => { setLiveSession(null); if (selectedGroupId) void loadLiveSession(selectedGroupId); }}
+          onClose={() => { setLiveModalOpen(false); if (selectedGroupId) void loadLiveSession(selectedGroupId); }}
         />
       )}
     </section>
