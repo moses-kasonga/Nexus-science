@@ -488,7 +488,7 @@ export default function CommunityPage() {
   if (!session) return <Navigate to="/connexion" replace state={{ from: "/community" }} />;
 
   return (
-    <section className="community-page wrap">
+    <section className={"community-page wrap" + (mobileChatOpen ? " mobile-chat-open" : "")}>
       <header className="community-hero">
         <div>
           <p className="community-eyebrow">{t.eyebrow}</p>
