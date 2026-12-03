@@ -531,3 +531,19 @@ A focused ACL/function configuration inspection of the security-sensitive functi
 - Privileged application RPCs remain executable by `authenticated` where the application requires them; their current definitions retain internal authorization checks and are not exposed to `anon`.
 
 This confirms object presence and selected ACL/configuration invariants; it is not a byte-for-byte reconstruction of every historical function body. Later Production migrations intentionally replace several November 23 definitions with stricter versions. No migration was reapplied and no application data was changed.
+
+
+## Academic assignment and role history — Production deployment (2026-12-03)
+
+The feature in PR #15 was deployed to Production after its schema migration and rollback-only authorization checks succeeded.
+
+- Repository source: `20261203055119_add_academic_assignment_role_history.sql` at commit `ac8eee1d863604515d3371aebcb87aca358cd9c6` (blob `9d01d80c094d7f4f868cb6979bd34d0a5f4bce24`).
+- Staging ledger version: `20261203055119`.
+- Production ledger version recorded by the remote migration application: `20261203073545`, name `add_academic_assignment_role_history`. Production now has 38 migration ledger rows. This is a mapping note; neither ledger was rewritten to force version equality.
+- Initial Production snapshots: 1 course-teacher assignment baseline and 3 profile-role baselines. These snapshots mark activation of audit capture; they do not reconstruct earlier history.
+- Production permissions: authenticated retains SELECT on `public.course_teachers`, but direct INSERT/UPDATE/DELETE are revoked. Assignment changes now use `public.set_course_teacher_assignment(uuid,uuid,boolean,text)`.
+- The three public history/assignment RPCs are SECURITY DEFINER with `search_path = ''`; `anon` cannot execute them; authenticated callers are subject to the internal administrator check. Both private history tables have RLS enabled and no direct table privileges for client roles.
+- Rollback-only Production checks verified administrator assignment/unassignment, history retrieval, rejection of a non-administrator, and rejection of UPDATE against append-only history. The test transaction was rolled back. Final persisted counts remained 1 assignment row, 1 course-teacher baseline row, 3 role-baseline rows, and zero non-baseline assignment events.
+- PR #15 was merged as commit `3af36d65f2ce0da5b411a7fa123591104d2fce46`. Vercel Production deployment `dpl_6wcicieQwRg1ukBC3oToQ64vonwG` is `READY`, with stable alias `https://nexus-science-rho.vercel.app`. `tsc --noEmit` and `vite build` succeeded. Vite emitted the existing large-chunk warning for the 727.24 kB minified JavaScript bundle.
+
+The Production migration file prefix and the remote Production ledger version differ because the remote migration tool recorded its execution timestamp. Preserve this mapping and do not rename/replay the source migration or rewrite ledger rows as a quick fix. `supabase db push`, `migration up`, and `--include-all` remain blocked until the independent Production and Staging migration histories are reconciled file-by-file.
