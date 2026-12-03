@@ -75,3 +75,6 @@ jobs:
 
       - name: Deploy feedback reply function (JWT required)
         run: npx --yes supabase@3.4.0 functions deploy send-feedback-reply --project-ref "$SUPABASE_PROJECT_REF"
+
+      - name: Deploy Community attachment verifier (JWT required)
+        run: npx --yes supabase@3.4.0 functions deploy community-attachment-finalize --project-ref "$SUPABASE_PROJECT_REF"
