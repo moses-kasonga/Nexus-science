@@ -25,6 +25,7 @@ import AdminHomepage from "./pages/admin/AdminHomepage";
 import AdminFeedback from "./pages/admin/AdminFeedback";
 import AdminRetention from "./pages/admin/AdminRetention";
 import AdminInstitutionSettings from "./pages/admin/AdminInstitutionSettings";
+import AdminAcademicHistory from "./pages/admin/AdminAcademicHistory";
 import { CoursesRoute, StudentsRoute } from "./pages/admin/routes";
 import MoiseAssistantPage from "./pages/MoiseAssistantPage";
 
@@ -170,6 +171,7 @@ export default function App() {
             <Route path="feedback" element={<AdminFeedback />} />
             <Route path="suppressions" element={<AdminRetention />} />
             <Route path="parametres" element={<AdminInstitutionSettings />} />
+            <Route path="historique-academique" element={<AdminAcademicHistory />} />
           </Route>
           <Route path="*" element={<section className="wrap page"><h1>{pagesText[language].notFound}</h1><p><Link to="/">{pagesText[language].backToHome}</Link></p></section>} />
         </Routes>
