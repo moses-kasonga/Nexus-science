@@ -1,0 +1,294 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { displayName, useAuth } from "../../lib/auth";
+import { useLanguage } from "../../lib/i18n";
+import { supabase } from "../../lib/supabase";
+
+type Props = { groupId: string; sessionId: string; onClose: () => void };
+type Participant = {
+  user_id: string; is_speaker: boolean; joined_at: string; last_seen_at: string;
+  profiles?: { first_name: string | null; last_name: string | null } | null;
+};
+type LiveMessage = {
+  id: string; user_id: string | null; type: string; content: string; created_at: string;
+  profiles?: { first_name: string | null; last_name: string | null } | null;
+};
+type SessionRow = { id: string; group_id: string; host_id: string | null; title: string; status: "live" | "ended"; started_at: string };
+
+const labels = {
+  fr: {
+    live: "EN DIRECT", participants: "participants", speaker: "Orateur", spectator: "Spectateur",
+    close: "Quitter", end: "Terminer la révision", title: "Révision Live",
+    subtitle: "Phase 1 · Questions et réponses en temps réel · Sans audio ni vidéo",
+    ask: "Poser une question…", send: "Envoyer", noMessages: "Aucune question pour le moment.",
+    noParticipants: "Aucun participant connecté.", ended: "Cette révision est terminée.",
+    loading: "Connexion à la révision…", retry: "Réessayer", you: "Moi",
+    speakerNote: "Tu peux intervenir comme orateur.", spectatorNote: "Tu es spectateur. Pose ta question dans le chat.",
+    error: "Impossible de rejoindre la révision."
+  },
+  en: {
+    live: "LIVE", participants: "participants", speaker: "Speaker", spectator: "Spectator",
+    close: "Leave", end: "End revision", title: "Live revision",
+    subtitle: "Phase 1 · Real-time questions and answers · No audio or video",
+    ask: "Ask a question…", send: "Send", noMessages: "No questions yet.",
+    noParticipants: "No participants online.", ended: "This revision has ended.",
+    loading: "Connecting to revision…", retry: "Retry", you: "Me",
+    speakerNote: "You can contribute as a speaker.", spectatorNote: "You are a spectator. Ask your question in the chat.",
+    error: "Unable to join the revision."
+  },
+  pt: {
+    live: "AO VIVO", participants: "participantes", speaker: "Orador", spectator: "Espectador",
+    close: "Sair", end: "Terminar revisão", title: "Revisão Live",
+    subtitle: "Fase 1 · Perguntas e respostas em tempo real · Sem áudio ou vídeo",
+    ask: "Faz uma pergunta…", send: "Enviar", noMessages: "Ainda não há perguntas.",
+    noParticipants: "Nenhum participante ligado.", ended: "Esta revisão terminou.",
+    loading: "A ligar à revisão…", retry: "Tentar novamente", you: "Eu",
+    speakerNote: "Podes participar como orador.", spectatorNote: "És espectador. Coloca a tua pergunta no chat.",
+    error: "Não foi possível entrar na revisão."
+  },
+  es: {
+    live: "EN DIRECTO", participants: "participantes", speaker: "Orador", spectator: "Espectador",
+    close: "Salir", end: "Terminar revisión", title: "Revisión Live",
+    subtitle: "Fase 1 · Preguntas y respuestas en tiempo real · Sin audio ni vídeo",
+    ask: "Haz una pregunta…", send: "Enviar", noMessages: "Todavía no hay preguntas.",
+    noParticipants: "No hay participantes conectados.", ended: "Esta revisión ha terminado.",
+    loading: "Conectando con la revisión…", retry: "Reintentar", you: "Yo",
+    speakerNote: "Puedes participar como orador.", spectatorNote: "Eres espectador. Haz tu pregunta en el chat.",
+    error: "No se pudo acceder a la revisión."
+  }
+} as const;
+
+function personName(person?: { first_name: string | null; last_name: string | null } | null) {
+  return [person?.first_name, person?.last_name].filter(Boolean).join(" ").trim() || "NEXUS member";
+}
+
+export default function LiveSession({ groupId, sessionId, onClose }: Props) {
+  const { session, profile, loading: authLoading } = useAuth();
+  const language = useLanguage();
+  const t = labels[language];
+  const userId = session?.user.id ?? null;
+  const [groupName, setGroupName] = useState("");
+  const [liveSession, setLiveSession] = useState<SessionRow | null>(null);
+  const [participants, setParticipants] = useState<Participant[]>([]);
+  const [messages, setMessages] = useState<LiveMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [isModerator, setIsModerator] = useState(false);
+  const [joined, setJoined] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+
+  const isSpeaker = useMemo(
+    () => participants.some((participant) => participant.user_id === userId && participant.is_speaker),
+    [participants, userId],
+  );
+  const canEnd = Boolean(userId && liveSession && (liveSession.host_id === userId || isModerator));
+
+  const loadParticipants = useCallback(async () => {
+    const cutoff = new Date(Date.now() - 90_000).toISOString();
+    const { data, error: loadError } = await supabase.from("live_participants")
+      .select("user_id,is_speaker,joined_at,last_seen_at,profiles(first_name,last_name)")
+      .eq("session_id", sessionId).is("left_at", null).gt("last_seen_at", cutoff)
+      .order("joined_at", { ascending: true });
+    if (loadError) { setError(loadError.message); return; }
+    setParticipants((data ?? []) as unknown as Participant[]);
+  }, [sessionId]);
+
+  const loadMessages = useCallback(async () => {
+    const { data, error: loadError } = await supabase.from("community_messages")
+      .select("id,user_id,type,content,created_at,profiles(first_name,last_name)")
+      .eq("group_id", groupId).eq("session_id", sessionId)
+      .order("created_at", { ascending: true }).limit(100);
+    if (loadError) { setError(loadError.message); return; }
+    setMessages((data ?? []) as unknown as LiveMessage[]);
+  }, [groupId, sessionId]);
+
+  const refreshSession = useCallback(async () => {
+    const { data, error: sessionError } = await supabase.from("live_sessions")
+      .select("id,group_id,host_id,title,status,started_at").eq("id", sessionId).maybeSingle();
+    if (sessionError) { setError(sessionError.message); return; }
+    setLiveSession(data as SessionRow | null);
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (authLoading) return;
+    let active = true;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    const init = async () => {
+      if (!userId) {
+        setError(t.error);
+        setLoading(false);
+        return;
+      }
+      setLoading(true); setError("");
+      const [groupResult, sessionResult, membershipResult] = await Promise.all([
+        supabase.from("community_groups").select("name").eq("id", groupId).single(),
+        supabase.from("live_sessions").select("id,group_id,host_id,title,status,started_at").eq("id", sessionId).single(),
+        supabase.from("community_members").select("role,status").eq("group_id", groupId).eq("user_id", userId).maybeSingle()
+      ]);
+      if (!active) return;
+      if (groupResult.error || sessionResult.error || membershipResult.error || !sessionResult.data) {
+        setError(groupResult.error?.message || sessionResult.error?.message || membershipResult.error?.message || t.error);
+        setLoading(false);
+        return;
+      }
+      setGroupName(groupResult.data.name);
+      setLiveSession(sessionResult.data as SessionRow);
+      setIsModerator(membershipResult.data?.status === "active" && membershipResult.data?.role === "owner_moderator");
+
+      const { error: joinError } = await supabase.rpc("community_join_live_session", { p_session_id: sessionId });
+      if (!active) return;
+      if (joinError) {
+        setError(joinError.message);
+        setLoading(false);
+        return;
+      }
+      setJoined(true);
+      await Promise.all([loadParticipants(), loadMessages()]);
+      if (!active) return;
+
+      channel = supabase.channel("live-room-" + sessionId)
+        .on("postgres_changes", {
+          event: "*", schema: "public", table: "community_messages",
+          filter: "group_id=eq." + groupId
+        }, async (payload) => {
+          const row = payload.new as { id?: string } | null;
+          if (!row?.id) return;
+          const { data } = await supabase.from("community_messages")
+            .select("id,user_id,type,content,created_at,profiles(first_name,last_name)")
+            .eq("id", row.id).maybeSingle();
+          if (!data || data.session_id !== sessionId) return;
+          setMessages((previous) => {
+            const next = previous.filter((message) => message.id !== data.id);
+            return [...next, data as unknown as LiveMessage].sort((a, b) => a.created_at.localeCompare(b.created_at));
+          });
+        })
+        .on("postgres_changes", {
+          event: "*", schema: "public", table: "live_participants",
+          filter: "session_id=eq." + sessionId
+        }, () => { void loadParticipants(); })
+        .on("postgres_changes", {
+          event: "*", schema: "public", table: "live_sessions",
+          filter: "id=eq." + sessionId
+        }, () => { void refreshSession(); })
+        .subscribe();
+
+      setLoading(false);
+    };
+
+    void init();
+    return () => {
+      active = false;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [authLoading, userId, groupId, sessionId, t.error, loadParticipants, loadMessages, refreshSession]);
+
+  useEffect(() => {
+    if (!joined || !liveSession || liveSession.status !== "live") return;
+    const interval = window.setInterval(() => {
+      void supabase.rpc("community_ping_live_session", { p_session_id: sessionId })
+        .then(({ error: pingError }) => {
+          if (pingError) setError(pingError.message);
+          else void loadParticipants();
+        });
+    }, 30_000);
+    return () => window.clearInterval(interval);
+  }, [joined, liveSession?.status, sessionId, loadParticipants]);
+
+  const sendQuestion = async (event: FormEvent) => {
+    event.preventDefault();
+    const content = draft.trim();
+    if (!content || !userId || !joined || liveSession?.status !== "live" || sending) return;
+    setSending(true); setError("");
+    const { error: sendError } = await supabase.from("community_messages").insert({
+      group_id: groupId, session_id: sessionId, user_id: userId, type: "question", content
+    });
+    setSending(false);
+    if (sendError) { setError(sendError.message); return; }
+    setDraft("");
+  };
+
+  const leave = async () => {
+    if (joined) {
+      const { error: leaveError } = await supabase.rpc("community_leave_live_session", { p_session_id: sessionId });
+      if (leaveError) setError(leaveError.message);
+      setJoined(false);
+    }
+    onClose();
+  };
+
+  const endSession = async () => {
+    const { error: endError } = await supabase.rpc("community_end_live_session", { p_session_id: sessionId });
+    if (endError) { setError(endError.message); return; }
+    await refreshSession();
+    await loadParticipants();
+  };
+
+  if (loading) return (
+    <div className="community-live-overlay">
+      <div className="community-live-loading">{t.loading}</div>
+    </div>
+  );
+
+  return (
+    <div className="community-live-overlay" role="dialog" aria-modal="true" aria-label={t.title}>
+      <section className="community-live-shell">
+        <header className="community-live-header">
+          <div>
+            <p className="community-live-kicker">{liveSession?.status === "live" ? "● " + t.live : t.ended}</p>
+            <h2>{liveSession?.title || t.title}</h2>
+            <p>{groupName} · {participants.length} {t.participants}</p>
+          </div>
+          <div className="community-live-header-actions">
+            {canEnd && liveSession?.status === "live" && <button type="button" className="community-live-end" onClick={() => void endSession()}>{t.end}</button>}
+            <button type="button" className="community-live-close" onClick={() => void leave()}>{t.close} ×</button>
+          </div>
+        </header>
+
+        {error && <div className="community-alert error" role="alert">{error}</div>}
+
+        <div className="community-live-body">
+          <main className="community-live-stage">
+            <div className="community-live-stage-content">
+              <span className="community-live-icon">🎓</span>
+              <h3>{t.title}</h3>
+              <p>{t.subtitle}</p>
+              <p className="community-live-role">
+                {isSpeaker ? "🎙 " + t.speaker : "👀 " + t.spectator}
+              </p>
+              <p className="community-live-role-note">{isSpeaker ? t.speakerNote : t.spectatorNote}</p>
+              {liveSession?.status === "ended" && <p className="community-alert">{t.ended}</p>}
+            </div>
+            <div className="community-live-roster">
+              <strong>{participants.length} {t.participants}</strong>
+              {participants.length === 0 ? <span>{t.noParticipants}</span> : participants.map((participant) => (
+                <span key={participant.user_id}>
+                  {personName(participant.profiles)}
+                  {participant.user_id === userId ? " · " + t.you : ""}
+                  {participant.is_speaker ? " · " + t.speaker : ""}
+                </span>
+              ))}
+            </div>
+          </main>
+
+          <aside className="community-live-chat">
+            <div className="community-live-chat-title"><strong>💬 {t.title}</strong></div>
+            <div className="community-live-messages" aria-live="polite">
+              {messages.length === 0 ? <p className="community-muted">{t.noMessages}</p> : messages.map((message) => (
+                <article className={"community-live-message" + (message.user_id === userId ? " mine" : "")} key={message.id}>
+                  <strong>{message.user_id === userId ? t.you : personName(message.profiles)}</strong>
+                  <p>{message.content}</p>
+                  <time>{new Date(message.created_at).toLocaleTimeString(language === "fr" ? "fr-FR" : language === "pt" ? "pt-PT" : language === "es" ? "es-ES" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</time>
+                </article>
+              ))}
+            </div>
+            <form className="community-live-compose" onSubmit={(event) => void sendQuestion(event)}>
+              <input value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4000} placeholder={t.ask} disabled={liveSession?.status !== "live"} />
+              <button type="submit" disabled={!draft.trim() || sending || liveSession?.status !== "live"}>{t.send}</button>
+            </form>
+          </aside>
+        </div>
+      </section>
+    </div>
+  );
+}
