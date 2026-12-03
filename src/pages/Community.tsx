@@ -177,12 +177,25 @@ export default function CommunityPage() {
   const [mobileDrawer, setMobileDrawer] = useState<"groups" | "details" | null>(null);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [mobileSearch, setMobileSearch] = useState("");
+  const [mobileGroupFilter, setMobileGroupFilter] = useState<"all" | "public" | "private" | "joined">("all");
 
   const membershipByGroup = useMemo(
     () => new Map(memberships.map((membership) => [membership.group_id, membership])),
     [memberships],
   );
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
+  const mobileFilteredGroups = groups.filter((group) => {
+    const query = mobileSearch.trim().toLocaleLowerCase();
+    const matchesSearch = !query || [group.name, group.description ?? "", t[group.subject]]
+      .some((value) => value.toLocaleLowerCase().includes(query));
+    const membership = membershipByGroup.get(group.id);
+    const matchesFilter = mobileGroupFilter === "all"
+      || (mobileGroupFilter === "public" && group.visibility === "public")
+      || (mobileGroupFilter === "private" && group.visibility === "private")
+      || (mobileGroupFilter === "joined" && membership?.status === "active");
+    return matchesSearch && matchesFilter;
+  });
   const selectedMembership = selectedGroup ? membershipByGroup.get(selectedGroup.id) ?? null : null;
   const isMember = selectedGroup?.deletion_state === "active" && selectedMembership?.status === "active";
   const isModerator = isMember && selectedMembership?.role === "owner_moderator";
@@ -489,7 +502,7 @@ export default function CommunityPage() {
   if (!session) return <Navigate to="/connexion" replace state={{ from: "/community" }} />;
 
   return (
-    <section className={"community-page wrap" + (mobileChatOpen ? " mobile-chat-open" : "")}>
+    <section className={"community-page wrap" + (mobileChatOpen ? " mobile-chat-open" : "") + (showCreateGroup ? " show-create-group" : "") + (showPreferences ? " show-preferences" : "")}>
       <header className="community-hero">
         <div>
           <p className="community-eyebrow">{t.eyebrow}</p>
@@ -545,10 +558,24 @@ export default function CommunityPage() {
             <div className="community-section-heading">
               <h2>{t.discover}</h2><span className="community-count">{groups.length}</span>
             </div>
+            <div className="community-mobile-search">
+              <span aria-hidden="true">⌕</span>
+              <input value={mobileSearch} onChange={(event) => setMobileSearch(event.target.value)} placeholder={language === "fr" ? "Rechercher un groupe" : language === "pt" ? "Pesquisar grupos" : language === "es" ? "Buscar grupos" : "Search groups"} aria-label={language === "fr" ? "Rechercher un groupe" : "Search groups"} />
+            </div>
+            <div className="community-mobile-filters" role="group" aria-label={language === "fr" ? "Filtres des groupes" : "Group filters"}>
+              {([
+                ["all", language === "fr" ? "Tous" : language === "pt" ? "Todos" : language === "es" ? "Todos" : "All"],
+                ["public", language === "fr" ? "Publics" : language === "pt" ? "Públicos" : language === "es" ? "Públicos" : "Public"],
+                ["private", language === "fr" ? "Privés" : language === "pt" ? "Privados" : language === "es" ? "Privados" : "Private"],
+                ["joined", language === "fr" ? "Mes groupes" : language === "pt" ? "Meus grupos" : language === "es" ? "Mis grupos" : "Joined"],
+              ] as const).map(([value, label]) => (
+                <button key={value} type="button" className={mobileGroupFilter === value ? "active" : ""} onClick={() => setMobileGroupFilter(value)}>{label}</button>
+              ))}
+            </div>
             <button className="community-button primary community-mobile-create" type="button" onClick={() => setShowCreateGroup(true)}>{t.create}</button>
-            {groups.length === 0 ? <p className="community-muted">{t.groupsEmpty}</p> : (
+            {mobileFilteredGroups.length === 0 ? <p className="community-muted">{groups.length === 0 ? t.groupsEmpty : (language === "fr" ? "Aucun groupe ne correspond à cette recherche." : "No groups match this search.")}</p> : (
               <div className="community-group-list">
-                {groups.map((group) => {
+                {mobileFilteredGroups.map((group) => {
                   const membership = membershipByGroup.get(group.id);
                   const active = group.deletion_state === "active" && membership?.status === "active";
                   return (
@@ -611,6 +638,10 @@ export default function CommunityPage() {
             </form>
           </section>
         </aside>
+        {!mobileChatOpen && <nav className="community-mobile-bottom-nav" aria-label={language === "fr" ? "Navigation communautaire" : "Community navigation"}>
+          <button type="button" className="active" onClick={() => { setMobileChatOpen(false); setShowPreferences(false); }}>{language === "fr" ? "Groupes" : language === "pt" ? "Grupos" : language === "es" ? "Grupos" : "Groups"}</button>
+          <button type="button" onClick={() => setShowPreferences(true)}>{language === "fr" ? "Mon parcours" : language === "pt" ? "Meu perfil" : language === "es" ? "Mi perfil" : "My profile"}</button>
+        </nav>}
         {showCreateGroup && <button className="community-create-backdrop" type="button" aria-label={t.closePanel} onClick={() => setShowCreateGroup(false)} />}
         <main className="community-main">
           <div className="community-mobile-toolbar" aria-label={t.groupsPanel}>
