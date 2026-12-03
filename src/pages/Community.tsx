@@ -176,6 +176,7 @@ export default function CommunityPage() {
   const [newOwnerId, setNewOwnerId] = useState("");
   const [mobileDrawer, setMobileDrawer] = useState<"groups" | "details" | null>(null);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
 
   const membershipByGroup = useMemo(
     () => new Map(memberships.map((membership) => [membership.group_id, membership])),
@@ -484,7 +485,7 @@ export default function CommunityPage() {
     setNotice(t.transferred);
   };
 
-  if (authLoading || loading) return <section className={"community-page wrap" + (mobileChatOpen ? " mobile-chat-open" : "")}><p>{t.loading}</p></section>;
+  if (authLoading || loading) return <section className={"community-page wrap" + (mobileChatOpen ? " mobile-chat-open" : "") + (showCreateGroup ? " show-create-group" : "")}><p>{t.loading}</p></section>;
   if (!session) return <Navigate to="/connexion" replace state={{ from: "/community" }} />;
 
   return (
@@ -544,6 +545,7 @@ export default function CommunityPage() {
             <div className="community-section-heading">
               <h2>{t.discover}</h2><span className="community-count">{groups.length}</span>
             </div>
+            <button className="community-button primary community-mobile-create" type="button" onClick={() => setShowCreateGroup(true)}>{t.create}</button>
             {groups.length === 0 ? <p className="community-muted">{t.groupsEmpty}</p> : (
               <div className="community-group-list">
                 {groups.map((group) => {
@@ -576,8 +578,8 @@ export default function CommunityPage() {
             )}
           </section>
 
-          <section className="community-panel">
-            <h2>{t.create}</h2>
+          <section className="community-panel community-create-panel">
+            <div className="community-section-heading"><h2>{t.create}</h2><button className="community-link-button community-create-close" type="button" onClick={() => setShowCreateGroup(false)} aria-label={t.closePanel}>×</button></div>
             <form onSubmit={createGroup} className="community-form">
               <label>{t.groupName}<input value={groupName} onChange={(event) => setGroupName(event.target.value)} minLength={3} maxLength={80} required /></label>
               <label>{t.description}<textarea value={groupDescription} onChange={(event) => setGroupDescription(event.target.value)} maxLength={2000} rows={3} /></label>
@@ -609,6 +611,7 @@ export default function CommunityPage() {
             </form>
           </section>
         </aside>
+        {showCreateGroup && <button className="community-create-backdrop" type="button" aria-label={t.closePanel} onClick={() => setShowCreateGroup(false)} />}
         <main className="community-main">
           <div className="community-mobile-toolbar" aria-label={t.groupsPanel}>
             <button
