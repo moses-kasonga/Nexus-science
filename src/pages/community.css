@@ -122,3 +122,8 @@
   .community-live-end,.community-live-close { padding:7px 10px; font-size:.7rem; }
   .community-live-body { grid-template-rows:minmax(190px, .8fr) minmax(260px,1fr); }
 }
+
+.community-attach-button { display:inline-flex; align-items:center; justify-content:center; width:44px; min-width:44px; height:44px; border:1px solid var(--line); border-radius:50%; background:var(--soft); color:var(--brand); cursor:pointer; font-size:1.15rem; }
+.community-attach-button input { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+.community-attachment-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.community-attachment-link { border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--brand); padding:8px 10px; font:600 .85rem var(--sans); cursor:pointer; text-align:left; }
