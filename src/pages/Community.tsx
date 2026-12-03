@@ -175,6 +175,7 @@ export default function CommunityPage() {
   const [activeMembers, setActiveMembers] = useState<RosterMember[]>([]);
   const [newOwnerId, setNewOwnerId] = useState("");
   const [mobileDrawer, setMobileDrawer] = useState<"groups" | "details" | null>(null);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
 
   const membershipByGroup = useMemo(
     () => new Map(memberships.map((membership) => [membership.group_id, membership])),
@@ -483,7 +484,7 @@ export default function CommunityPage() {
     setNotice(t.transferred);
   };
 
-  if (authLoading || loading) return <section className="community-page wrap"><p>{t.loading}</p></section>;
+  if (authLoading || loading) return <section className={"community-page wrap" + (mobileChatOpen ? " mobile-chat-open" : "")}><p>{t.loading}</p></section>;
   if (!session) return <Navigate to="/connexion" replace state={{ from: "/community" }} />;
 
   return (
@@ -550,7 +551,7 @@ export default function CommunityPage() {
                   const active = group.deletion_state === "active" && membership?.status === "active";
                   return (
                     <article key={group.id} className={"community-group-item" + (selectedGroupId === group.id ? " active" : "")}>
-                      <button className="community-group-select" type="button" onClick={() => { setSelectedGroupId(group.id); setMobileDrawer(null); }}>
+                      <button className="community-group-select" type="button" onClick={() => { setSelectedGroupId(group.id); setMobileDrawer(null); setMobileChatOpen(true); }}>
                         <span className="community-group-icon">✦</span>
                         <span className="community-group-copy">
                           <strong>{group.name}</strong>
@@ -653,6 +654,7 @@ export default function CommunityPage() {
           ) : (
             <>
               <section className="community-panel community-group-header">
+                <button className="community-back-button" type="button" onClick={() => setMobileChatOpen(false)} aria-label={t.groupsPanel}>‹</button>
                 <div>
                   <p className="community-eyebrow">{selectedGroup.visibility === "private" ? t.privateLabel : t.publicLabel}</p>
                   <h2>{selectedGroup.name}</h2>
