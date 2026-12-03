@@ -1,0 +1,619 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Navigate } from "react-router-dom";
+import { useAuth } from "../lib/auth";
+import { useLanguage } from "../lib/i18n";
+import { supabase } from "../lib/supabase";
+import LiveSession from "../components/community/LiveSession";
+import "./community.css";
+
+type EducationLevel = "high_school" | "university" | "professional" | "self_taught";
+type Subject = "biology" | "chemistry" | "mathematics" | "physics" | "health";
+type GroupSubject = Subject | "general";
+type CommunityGroup = {
+  id: string; name: string; description: string; visibility: "public" | "private";
+  subject: GroupSubject; education_level: EducationLevel | null; course_id: string | null;
+  owner_id: string; created_at: string;
+};
+type Membership = { group_id: string; user_id: string; role: "member" | "owner_moderator"; status: "pending" | "active" | "rejected" | "blocked" };
+type Course = { id: string; name: string; category: string | null; level: string | null };
+type CommunityMessage = {
+  id: string; group_id: string; session_id: string | null; user_id: string | null;
+  type: string; content: string; created_at: string;
+  profiles?: { first_name: string | null; last_name: string | null } | null;
+};
+type RosterMember = {
+  user_id: string; role: "member" | "owner_moderator"; status: string; created_at: string;
+  profiles?: { first_name: string | null; last_name: string | null } | null;
+};
+type LiveSessionInfo = { id: string; host_id: string | null; title: string; status: "live"; started_at: string };
+
+const copy = {
+  fr: {
+    eyebrow: "NEXUS COMMUNITY", title: "Étudie avec le monde", intro: "Apprends, échange et progresse avec une communauté scientifique.",
+    profile: "Ton parcours communautaire", level: "Niveau d'étude", subjects: "Choisis exactement deux matières",
+    save: "Enregistrer mes préférences", saved: "Préférences enregistrées.", chooseTwo: "Sélectionne deux matières exactement.",
+    high_school: "Lycée", university: "Université", professional: "Professionnel", self_taught: "Autodidacte",
+    biology: "Biologie", chemistry: "Chimie", mathematics: "Mathématiques", physics: "Physique", health: "Santé", general: "Général",
+    discover: "Découvrir les groupes", create: "Créer un groupe", groupName: "Nom du groupe", description: "Description",
+    visibility: "Visibilité", public: "Public", private: "Privé", subject: "Matière principale", linkedCourse: "Formation associée (facultatif)",
+    noCourse: "Aucune formation", createButton: "Créer le groupe", groupsEmpty: "Aucun groupe disponible pour le moment.",
+    join: "Rejoindre", request: "Demander à rejoindre", pending: "Demande en attente", joined: "Membre", blocked: "Accès bloqué",
+    open: "Ouvrir", chat: "Conversation du groupe", messagePlaceholder: "Écris un message…", send: "Envoyer",
+    noMessages: "Aucun message. Lance la conversation.", live: "Révision Live", startLive: "Démarrer une révision", joinLive: "Rejoindre la révision en direct",
+    noLive: "Aucune révision en cours.", members: "Membres et modération", requests: "Demandes à examiner", approve: "Accepter", reject: "Refuser",
+    activeMembers: "Membres actifs", transfer: "Transférer la propriété", transferButton: "Transférer", transferConfirm: "Confirmer le transfert de propriété ?",
+    owner: "Propriétaire / modérateur", member: "Membre", privateLabel: "Groupe privé", publicLabel: "Groupe public",
+    loading: "Chargement de NEXUS COMMUNITY…", signIn: "Connecte-toi pour accéder à NEXUS COMMUNITY.",
+    error: "Une erreur est survenue.", retry: "Réessayer", course: "Formation", groupCreated: "Groupe créé.",
+    joinedNotice: "Tu as rejoint le groupe.", requestedNotice: "Demande envoyée au propriétaire.",
+    moderationDone: "Action de modération effectuée.", transferred: "Propriété transférée.",
+    noGroups: "Choisis un groupe pour voir ses échanges.", profileSaved: "Configure ton niveau et tes deux matières pour commencer.",
+    sessionError: "Impossible d'ouvrir la Révision Live.", pendingCount: "en attente", allSubjects: "Toutes les matières",
+    titleLive: "Révision", livePhase: "Phase 1 · Questions et réponses en temps réel · Sans audio ni vidéo",
+    attachmentComing: "Les pièces jointes seront activées dans l'étape suivante."
+  },
+  en: {
+    eyebrow: "NEXUS COMMUNITY", title: "Study with the world", intro: "Learn, exchange ideas and grow with a scientific community.",
+    profile: "Your community profile", level: "Education level", subjects: "Choose exactly two subjects",
+    save: "Save my preferences", saved: "Preferences saved.", chooseTwo: "Select exactly two subjects.",
+    high_school: "High school", university: "University", professional: "Professional", self_taught: "Self-taught",
+    biology: "Biology", chemistry: "Chemistry", mathematics: "Mathematics", physics: "Physics", health: "Health", general: "General",
+    discover: "Discover groups", create: "Create a group", groupName: "Group name", description: "Description",
+    visibility: "Visibility", public: "Public", private: "Private", subject: "Main subject", linkedCourse: "Linked course (optional)",
+    noCourse: "No course", createButton: "Create group", groupsEmpty: "No groups are available yet.",
+    join: "Join", request: "Request to join", pending: "Request pending", joined: "Member", blocked: "Access blocked",
+    open: "Open", chat: "Group conversation", messagePlaceholder: "Write a message…", send: "Send",
+    noMessages: "No messages yet. Start the conversation.", live: "Live revision", startLive: "Start a revision", joinLive: "Join live revision",
+    noLive: "No revision is running.", members: "Members and moderation", requests: "Requests to review", approve: "Approve", reject: "Reject",
+    activeMembers: "Active members", transfer: "Transfer ownership", transferButton: "Transfer", transferConfirm: "Confirm ownership transfer?",
+    owner: "Owner / moderator", member: "Member", privateLabel: "Private group", publicLabel: "Public group",
+    loading: "Loading NEXUS COMMUNITY…", signIn: "Sign in to access NEXUS COMMUNITY.",
+    error: "Something went wrong.", retry: "Retry", course: "Course", groupCreated: "Group created.",
+    joinedNotice: "You joined the group.", requestedNotice: "Request sent to the owner.",
+    moderationDone: "Moderation action completed.", transferred: "Ownership transferred.",
+    noGroups: "Choose a group to view its conversations.", profileSaved: "Set your level and two subjects to get started.",
+    sessionError: "Unable to open Live revision.", pendingCount: "pending", allSubjects: "All subjects",
+    titleLive: "Revision", livePhase: "Phase 1 · Real-time questions and answers · No audio or video",
+    attachmentComing: "Attachments will be enabled in the next step."
+  },
+  pt: {
+    eyebrow: "NEXUS COMMUNITY", title: "Estuda com o mundo", intro: "Aprende, partilha ideias e evolui com uma comunidade científica.",
+    profile: "O teu perfil comunitário", level: "Nível de estudos", subjects: "Escolhe exatamente duas disciplinas",
+    save: "Guardar preferências", saved: "Preferências guardadas.", chooseTwo: "Seleciona exatamente duas disciplinas.",
+    high_school: "Ensino secundário", university: "Universidade", professional: "Profissional", self_taught: "Autodidata",
+    biology: "Biologia", chemistry: "Química", mathematics: "Matemática", physics: "Física", health: "Saúde", general: "Geral",
+    discover: "Descobrir grupos", create: "Criar um grupo", groupName: "Nome do grupo", description: "Descrição",
+    visibility: "Visibilidade", public: "Público", private: "Privado", subject: "Disciplina principal", linkedCourse: "Curso associado (opcional)",
+    noCourse: "Nenhum curso", createButton: "Criar grupo", groupsEmpty: "Ainda não há grupos disponíveis.",
+    join: "Aderir", request: "Pedir para aderir", pending: "Pedido pendente", joined: "Membro", blocked: "Acesso bloqueado",
+    open: "Abrir", chat: "Conversa do grupo", messagePlaceholder: "Escreve uma mensagem…", send: "Enviar",
+    noMessages: "Ainda não há mensagens. Começa a conversa.", live: "Revisão Live", startLive: "Iniciar revisão", joinLive: "Entrar na revisão ao vivo",
+    noLive: "Não há nenhuma revisão em curso.", members: "Membros e moderação", requests: "Pedidos para analisar", approve: "Aceitar", reject: "Recusar",
+    activeMembers: "Membros ativos", transfer: "Transferir propriedade", transferButton: "Transferir", transferConfirm: "Confirmar a transferência de propriedade?",
+    owner: "Proprietário / moderador", member: "Membro", privateLabel: "Grupo privado", publicLabel: "Grupo público",
+    loading: "A carregar NEXUS COMMUNITY…", signIn: "Inicia sessão para aceder ao NEXUS COMMUNITY.",
+    error: "Ocorreu um erro.", retry: "Tentar novamente", course: "Curso", groupCreated: "Grupo criado.",
+    joinedNotice: "Aderiste ao grupo.", requestedNotice: "Pedido enviado ao proprietário.",
+    moderationDone: "Ação de moderação concluída.", transferred: "Propriedade transferida.",
+    noGroups: "Escolhe um grupo para ver as conversas.", profileSaved: "Define o teu nível e duas disciplinas para começar.",
+    sessionError: "Não foi possível abrir a Revisão Live.", pendingCount: "pendentes", allSubjects: "Todas as disciplinas",
+    titleLive: "Revisão", livePhase: "Fase 1 · Perguntas e respostas em tempo real · Sem áudio ou vídeo",
+    attachmentComing: "Os anexos serão ativados na próxima etapa."
+  },
+  es: {
+    eyebrow: "NEXUS COMMUNITY", title: "Estudia con el mundo", intro: "Aprende, comparte ideas y progresa con una comunidad científica.",
+    profile: "Tu perfil comunitario", level: "Nivel de estudios", subjects: "Elige exactamente dos materias",
+    save: "Guardar preferencias", saved: "Preferencias guardadas.", chooseTwo: "Selecciona exactamente dos materias.",
+    high_school: "Secundaria", university: "Universidad", professional: "Profesional", self_taught: "Autodidacta",
+    biology: "Biología", chemistry: "Química", mathematics: "Matemáticas", physics: "Física", health: "Salud", general: "General",
+    discover: "Descubrir grupos", create: "Crear un grupo", groupName: "Nombre del grupo", description: "Descripción",
+    visibility: "Visibilidad", public: "Público", private: "Privado", subject: "Materia principal", linkedCourse: "Curso asociado (opcional)",
+    noCourse: "Ningún curso", createButton: "Crear grupo", groupsEmpty: "Todavía no hay grupos disponibles.",
+    join: "Unirse", request: "Solicitar unirse", pending: "Solicitud pendiente", joined: "Miembro", blocked: "Acceso bloqueado",
+    open: "Abrir", chat: "Conversación del grupo", messagePlaceholder: "Escribe un mensaje…", send: "Enviar",
+    noMessages: "Todavía no hay mensajes. Inicia la conversación.", live: "Revisión Live", startLive: "Iniciar revisión", joinLive: "Unirse a la revisión en directo",
+    noLive: "No hay ninguna revisión en curso.", members: "Miembros y moderación", requests: "Solicitudes para revisar", approve: "Aceptar", reject: "Rechazar",
+    activeMembers: "Miembros activos", transfer: "Transferir propiedad", transferButton: "Transferir", transferConfirm: "¿Confirmar la transferencia de propiedad?",
+    owner: "Propietario / moderador", member: "Miembro", privateLabel: "Grupo privado", publicLabel: "Grupo público",
+    loading: "Cargando NEXUS COMMUNITY…", signIn: "Inicia sesión para acceder a NEXUS COMMUNITY.",
+    error: "Se ha producido un error.", retry: "Reintentar", course: "Curso", groupCreated: "Grupo creado.",
+    joinedNotice: "Te has unido al grupo.", requestedNotice: "Solicitud enviada al propietario.",
+    moderationDone: "Acción de moderación completada.", transferred: "Propiedad transferida.",
+    noGroups: "Elige un grupo para ver sus conversaciones.", profileSaved: "Configura tu nivel y dos materias para empezar.",
+    sessionError: "No se pudo abrir la Revisión Live.", pendingCount: "pendientes", allSubjects: "Todas las materias",
+    titleLive: "Revisión", livePhase: "Fase 1 · Preguntas y respuestas en tiempo real · Sin audio ni vídeo",
+    attachmentComing: "Los archivos adjuntos se activarán en el siguiente paso."
+  }
+} as const;
+
+const subjectKeys: Subject[] = ["biology", "chemistry", "mathematics", "physics", "health"];
+const levelKeys: EducationLevel[] = ["high_school", "university", "professional", "self_taught"];
+
+function displayPerson(person?: { first_name: string | null; last_name: string | null } | null) {
+  return [person?.first_name, person?.last_name].filter(Boolean).join(" ").trim() || "NEXUS member";
+}
+
+export default function CommunityPage() {
+  const { session, loading: authLoading } = useAuth();
+  const language = useLanguage();
+  const t = copy[language];
+  const userId = session?.user.id ?? null;
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [groups, setGroups] = useState<CommunityGroup[]>([]);
+  const [memberships, setMemberships] = useState<Membership[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [selectedGroupId, setSelectedGroupId] = useState("");
+  const [preferencesReady, setPreferencesReady] = useState(false);
+  const [educationLevel, setEducationLevel] = useState<EducationLevel>("university");
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [showPreferences, setShowPreferences] = useState(false);
+
+  const [groupName, setGroupName] = useState("");
+  const [groupDescription, setGroupDescription] = useState("");
+  const [groupVisibility, setGroupVisibility] = useState<"public" | "private">("public");
+  const [groupSubject, setGroupSubject] = useState<GroupSubject>("general");
+  const [groupLevel, setGroupLevel] = useState<EducationLevel | "">("");
+  const [courseId, setCourseId] = useState("");
+  const [creatingGroup, setCreatingGroup] = useState(false);
+
+  const [messages, setMessages] = useState<CommunityMessage[]>([]);
+  const [messageDraft, setMessageDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [liveSession, setLiveSession] = useState<LiveSessionInfo | null>(null);
+  const [openingLive, setOpeningLive] = useState(false);
+  const [pendingMembers, setPendingMembers] = useState<RosterMember[]>([]);
+  const [activeMembers, setActiveMembers] = useState<RosterMember[]>([]);
+  const [newOwnerId, setNewOwnerId] = useState("");
+
+  const membershipByGroup = useMemo(
+    () => new Map(memberships.map((membership) => [membership.group_id, membership])),
+    [memberships],
+  );
+  const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
+  const selectedMembership = selectedGroup ? membershipByGroup.get(selectedGroup.id) ?? null : null;
+  const isMember = selectedMembership?.status === "active";
+  const isModerator = isMember && selectedMembership?.role === "owner_moderator";
+
+  const loadCommunity = useCallback(async () => {
+    if (!userId) return;
+    setError("");
+    const [groupResult, membershipResult, preferenceResult, courseResult] = await Promise.all([
+      supabase.from("community_groups")
+        .select("id,name,description,visibility,subject,education_level,course_id,owner_id,created_at")
+        .order("created_at", { ascending: false }).limit(100),
+      supabase.from("community_members")
+        .select("group_id,user_id,role,status").eq("user_id", userId),
+      supabase.from("community_preferences")
+        .select("user_id,education_level,subjects").eq("user_id", userId).maybeSingle(),
+      supabase.from("courses")
+        .select("id,name,category,level").eq("published", true).is("archived_at", null).order("name")
+    ]);
+    if (groupResult.error) setError(groupResult.error.message);
+    if (membershipResult.error) setError(membershipResult.error.message);
+    setGroups((groupResult.data ?? []) as CommunityGroup[]);
+    setMemberships((membershipResult.data ?? []) as Membership[]);
+    setCourses((courseResult.data ?? []) as Course[]);
+    if (preferenceResult.data) {
+      setEducationLevel(preferenceResult.data.education_level as EducationLevel);
+      setSubjects((preferenceResult.data.subjects ?? []) as Subject[]);
+      setPreferencesReady(true);
+      setShowPreferences(false);
+    } else {
+      setPreferencesReady(false);
+      setShowPreferences(true);
+    }
+    const visibleGroups = (groupResult.data ?? []) as CommunityGroup[];
+    const ownMemberships = (membershipResult.data ?? []) as Membership[];
+    setSelectedGroupId((current) => {
+      if (current && visibleGroups.some((group) => group.id === current)) return current;
+      const firstActive = ownMemberships.find((membership) => membership.status === "active");
+      return firstActive?.group_id ?? visibleGroups[0]?.id ?? "";
+    });
+    setLoading(false);
+  }, [userId]);
+
+  const loadMessages = useCallback(async (groupId: string) => {
+    const { data, error: messageError } = await supabase.from("community_messages")
+      .select("id,group_id,session_id,user_id,type,content,created_at,profiles(first_name,last_name)")
+      .eq("group_id", groupId).is("session_id", null)
+      .order("created_at", { ascending: true }).limit(100);
+    if (messageError) { setError(messageError.message); return; }
+    setMessages((data ?? []) as unknown as CommunityMessage[]);
+  }, []);
+
+  const loadLiveSession = useCallback(async (groupId: string) => {
+    const { data, error: liveError } = await supabase.from("live_sessions")
+      .select("id,host_id,title,status,started_at")
+      .eq("group_id", groupId).eq("status", "live")
+      .order("started_at", { ascending: false }).limit(1).maybeSingle();
+    if (liveError) { setError(liveError.message); return; }
+    setLiveSession(data as LiveSessionInfo | null);
+  }, []);
+
+  const loadRoster = useCallback(async (groupId: string) => {
+    const [pendingResult, activeResult] = await Promise.all([
+      supabase.from("community_members")
+        .select("user_id,role,status,created_at,profiles(first_name,last_name)")
+        .eq("group_id", groupId).eq("status", "pending").order("created_at"),
+      supabase.from("community_members")
+        .select("user_id,role,status,created_at,profiles(first_name,last_name)")
+        .eq("group_id", groupId).eq("status", "active").order("created_at")
+    ]);
+    if (pendingResult.error) setError(pendingResult.error.message);
+    if (activeResult.error) setError(activeResult.error.message);
+    setPendingMembers((pendingResult.data ?? []) as unknown as RosterMember[]);
+    setActiveMembers((activeResult.data ?? []) as unknown as RosterMember[]);
+  }, []);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (!userId) { setLoading(false); return; }
+    void loadCommunity();
+  }, [authLoading, userId, loadCommunity]);
+
+  useEffect(() => {
+    if (!selectedGroupId || !isMember) {
+      setMessages([]);
+      setLiveSession(null);
+      setPendingMembers([]);
+      setActiveMembers([]);
+      return;
+    }
+    void loadMessages(selectedGroupId);
+    void loadLiveSession(selectedGroupId);
+    if (isModerator) void loadRoster(selectedGroupId);
+
+    const channel = supabase.channel("community-group-" + selectedGroupId)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "community_messages",
+        filter: "group_id=eq." + selectedGroupId
+      }, async (payload) => {
+        const row = payload.new as { id?: string } | null;
+        if (!row?.id) return;
+        const { data } = await supabase.from("community_messages")
+          .select("id,group_id,session_id,user_id,type,content,created_at,profiles(first_name,last_name)")
+          .eq("id", row.id).maybeSingle();
+        if (!data || data.session_id) return;
+        setMessages((previous) => {
+          const next = previous.filter((message) => message.id !== data.id);
+          return [...next, data as unknown as CommunityMessage].sort(
+            (a, b) => a.created_at.localeCompare(b.created_at)
+          );
+        });
+      })
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "live_sessions",
+        filter: "group_id=eq." + selectedGroupId
+      }, () => { void loadLiveSession(selectedGroupId); })
+      .subscribe();
+
+    return () => { void supabase.removeChannel(channel); };
+  }, [selectedGroupId, isMember, isModerator, loadMessages, loadLiveSession, loadRoster]);
+
+  const toggleSubject = (subject: Subject) => {
+    setSubjects((current) => current.includes(subject)
+      ? current.filter((item) => item !== subject)
+      : current.length < 2 ? [...current, subject] : current);
+  };
+
+  const savePreferences = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!userId || subjects.length !== 2) { setError(t.chooseTwo); return; }
+    setSaving(true); setError(""); setNotice("");
+    const { error: saveError } = await supabase.from("community_preferences").upsert({
+      user_id: userId, education_level: educationLevel, subjects, updated_at: new Date().toISOString()
+    }, { onConflict: "user_id" });
+    setSaving(false);
+    if (saveError) { setError(saveError.message); return; }
+    setPreferencesReady(true); setShowPreferences(false); setNotice(t.saved);
+  };
+
+  const createGroup = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!userId || groupName.trim().length < 3) return;
+    setCreatingGroup(true); setError(""); setNotice("");
+    const { data, error: createError } = await supabase.from("community_groups").insert({
+      name: groupName.trim(), description: groupDescription.trim(),
+      visibility: groupVisibility, subject: groupSubject,
+      education_level: groupLevel || null, course_id: courseId || null,
+      owner_id: userId, created_by: userId
+    }).select("id").single();
+    setCreatingGroup(false);
+    if (createError) { setError(createError.message); return; }
+    setGroupName(""); setGroupDescription(""); setCourseId(""); setGroupLevel("");
+    await loadCommunity();
+    if (data?.id) setSelectedGroupId(data.id);
+    setNotice(t.groupCreated);
+  };
+
+  const joinGroup = async (group: CommunityGroup) => {
+    setError(""); setNotice("");
+    const { data, error: joinError } = await supabase.rpc("community_join_group", { p_group_id: group.id });
+    if (joinError) { setError(joinError.message); return; }
+    await loadCommunity();
+    setSelectedGroupId(group.id);
+    setNotice(data === "requested" || data === "request_pending" ? t.requestedNotice : t.joinedNotice);
+  };
+
+  const sendMessage = async (event?: FormEvent) => {
+    event?.preventDefault();
+    const content = messageDraft.trim();
+    if (!content || !userId || !selectedGroup || !isMember || sending) return;
+    setSending(true); setError("");
+    const { error: sendError } = await supabase.from("community_messages").insert({
+      group_id: selectedGroup.id, user_id: userId, type: "text", content
+    });
+    setSending(false);
+    if (sendError) { setError(sendError.message); return; }
+    setMessageDraft("");
+  };
+
+  const openLive = async (start: boolean) => {
+    if (!selectedGroup || !userId) return;
+    setOpeningLive(true); setError("");
+    if (start) {
+      const { data, error: startError } = await supabase.rpc("community_start_live_session", {
+        p_group_id: selectedGroup.id, p_title: t.titleLive + " — " + selectedGroup.name
+      });
+      if (startError) { setOpeningLive(false); setError(startError.message); return; }
+      await loadLiveSession(selectedGroup.id);
+      const { data: sessionData } = await supabase.from("live_sessions")
+        .select("id,host_id,title,status,started_at").eq("id", data).single();
+      setLiveSession(sessionData as LiveSessionInfo);
+    } else if (liveSession) {
+      const { error: joinError } = await supabase.rpc("community_join_live_session", { p_session_id: liveSession.id });
+      if (joinError) { setOpeningLive(false); setError(joinError.message); return; }
+    }
+    setOpeningLive(false);
+  };
+
+  const moderate = async (targetUserId: string, action: "approve" | "reject" | "block" | "remove") => {
+    if (!selectedGroup) return;
+    const { error: moderationError } = await supabase.rpc("community_review_membership", {
+      p_group_id: selectedGroup.id, p_user_id: targetUserId, p_action: action
+    });
+    if (moderationError) { setError(moderationError.message); return; }
+    await loadRoster(selectedGroup.id);
+    await loadCommunity();
+    setNotice(t.moderationDone);
+  };
+
+  const transferOwnership = async () => {
+    if (!selectedGroup || !newOwnerId || !window.confirm(t.transferConfirm)) return;
+    const { error: transferError } = await supabase.rpc("community_transfer_ownership", {
+      p_group_id: selectedGroup.id, p_new_owner_id: newOwnerId
+    });
+    if (transferError) { setError(transferError.message); return; }
+    setNewOwnerId("");
+    await loadCommunity();
+    await loadRoster(selectedGroup.id);
+    setNotice(t.transferred);
+  };
+
+  if (authLoading || loading) return <section className="community-page wrap"><p>{t.loading}</p></section>;
+  if (!session) return <Navigate to="/connexion" replace state={{ from: "/community" }} />;
+
+  return (
+    <section className="community-page wrap">
+      <header className="community-hero">
+        <div>
+          <p className="community-eyebrow">{t.eyebrow}</p>
+          <h1>{t.title}</h1>
+          <p className="community-intro">{t.intro}</p>
+        </div>
+        <div className="community-hero-mark" aria-hidden="true">🌍</div>
+      </header>
+
+      {error && <div className="community-alert error" role="alert">{error}</div>}
+      {notice && <div className="community-alert success" role="status">{notice}</div>}
+
+      {(!preferencesReady || showPreferences) && (
+        <section className="community-panel community-preferences">
+          <div className="community-section-heading">
+            <div><p className="community-eyebrow">{t.profile}</p><p className="community-muted">{t.profileSaved}</p></div>
+            {preferencesReady && <button className="community-link-button" type="button" onClick={() => setShowPreferences(false)}>×</button>}
+          </div>
+          <form onSubmit={savePreferences} className="community-form">
+            <label>{t.level}
+              <select value={educationLevel} onChange={(event) => setEducationLevel(event.target.value as EducationLevel)}>
+                {levelKeys.map((level) => <option key={level} value={level}>{t[level]}</option>)}
+              </select>
+            </label>
+            <fieldset className="community-subjects">
+              <legend>{t.subjects} ({subjects.length}/2)</legend>
+              <div className="community-subject-grid">
+                {subjectKeys.map((subject) => (
+                  <label key={subject} className={"community-subject-option" + (subjects.includes(subject) ? " selected" : "")}>
+                    <input type="checkbox" checked={subjects.includes(subject)} onChange={() => toggleSubject(subject)} />
+                    <span>{t[subject]}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <button className="community-button primary" type="submit" disabled={saving || subjects.length !== 2}>
+              {saving ? "…" : t.save}
+            </button>
+          </form>
+        </section>
+      )}
+
+      <div className="community-layout">
+        <aside className="community-sidebar">
+          <section className="community-panel">
+            <div className="community-section-heading">
+              <h2>{t.discover}</h2><span className="community-count">{groups.length}</span>
+            </div>
+            {groups.length === 0 ? <p className="community-muted">{t.groupsEmpty}</p> : (
+              <div className="community-group-list">
+                {groups.map((group) => {
+                  const membership = membershipByGroup.get(group.id);
+                  const active = membership?.status === "active";
+                  return (
+                    <article key={group.id} className={"community-group-item" + (selectedGroupId === group.id ? " active" : "")}>
+                      <button className="community-group-select" type="button" onClick={() => setSelectedGroupId(group.id)}>
+                        <span className="community-group-icon">✦</span>
+                        <span className="community-group-copy">
+                          <strong>{group.name}</strong>
+                          <small>{t[group.subject]} · {group.visibility === "private" ? t.privateLabel : t.publicLabel}</small>
+                        </span>
+                      </button>
+                      {active
+                        ? <span className="community-status">{membership?.role === "owner_moderator" ? t.owner : t.joined}</span>
+                        : membership?.status === "pending"
+                          ? <span className="community-status pending">{t.pending}</span>
+                          : membership?.status === "blocked"
+                            ? <span className="community-status blocked">{t.blocked}</span>
+                            : <button className="community-small-button" type="button" onClick={() => void joinGroup(group)}>
+                                {group.visibility === "private" ? t.request : t.join}
+                              </button>}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <section className="community-panel">
+            <h2>{t.create}</h2>
+            <form onSubmit={createGroup} className="community-form">
+              <label>{t.groupName}<input value={groupName} onChange={(event) => setGroupName(event.target.value)} minLength={3} maxLength={80} required /></label>
+              <label>{t.description}<textarea value={groupDescription} onChange={(event) => setGroupDescription(event.target.value)} maxLength={2000} rows={3} /></label>
+              <label>{t.visibility}
+                <select value={groupVisibility} onChange={(event) => setGroupVisibility(event.target.value as "public" | "private")}>
+                  <option value="public">{t.public}</option><option value="private">{t.private}</option>
+                </select>
+              </label>
+              <label>{t.subject}
+                <select value={groupSubject} onChange={(event) => setGroupSubject(event.target.value as GroupSubject)}>
+                  <option value="general">{t.general}</option>
+                  {subjectKeys.map((subject) => <option key={subject} value={subject}>{t[subject]}</option>)}
+                </select>
+              </label>
+              <label>{t.level}
+                <select value={groupLevel} onChange={(event) => setGroupLevel(event.target.value as EducationLevel | "")}>
+                  <option value="">—</option>{levelKeys.map((level) => <option key={level} value={level}>{t[level]}</option>)}
+                </select>
+              </label>
+              <label>{t.linkedCourse}
+                <select value={courseId} onChange={(event) => setCourseId(event.target.value)}>
+                  <option value="">{t.noCourse}</option>
+                  {courses.map((course) => <option key={course.id} value={course.id}>{course.name}</option>)}
+                </select>
+              </label>
+              <button className="community-button primary" type="submit" disabled={creatingGroup || groupName.trim().length < 3}>
+                {creatingGroup ? "…" : t.createButton}
+              </button>
+            </form>
+          </section>
+        </aside>
+
+        <main className="community-main">
+          {!selectedGroup ? (
+            <section className="community-panel community-empty"><span>🌱</span><p>{t.noGroups}</p></section>
+          ) : !isMember ? (
+            <section className="community-panel community-empty">
+              <span>🔒</span><h2>{selectedGroup.name}</h2>
+              <p>{selectedGroup.description}</p>
+              <p className="community-muted">{selectedGroup.visibility === "private" ? t.privateLabel : t.publicLabel}</p>
+              {membershipByGroup.get(selectedGroup.id)?.status === "pending"
+                ? <span className="community-status pending">{t.pending}</span>
+                : membershipByGroup.get(selectedGroup.id)?.status === "blocked"
+                  ? <span className="community-status blocked">{t.blocked}</span>
+                  : <button className="community-button primary" type="button" onClick={() => void joinGroup(selectedGroup)}>
+                      {selectedGroup.visibility === "private" ? t.request : t.join}
+                    </button>}
+            </section>
+          ) : (
+            <>
+              <section className="community-panel community-group-header">
+                <div>
+                  <p className="community-eyebrow">{selectedGroup.visibility === "private" ? t.privateLabel : t.publicLabel}</p>
+                  <h2>{selectedGroup.name}</h2>
+                  <p className="community-muted">{selectedGroup.description || t[selectedGroup.subject]}</p>
+                  {selectedGroup.course_id && <span className="community-course-tag">{t.course}: {courses.find((course) => course.id === selectedGroup.course_id)?.name ?? selectedGroup.course_id.slice(0, 8)}</span>}
+                </div>
+                <div className="community-live-actions">
+                  {liveSession
+                    ? <button className="community-button live" type="button" disabled={openingLive} onClick={() => void openLive(false)}>{t.joinLive}</button>
+                    : isModerator
+                      ? <button className="community-button live" type="button" disabled={openingLive} onClick={() => void openLive(true)}>{t.startLive}</button>
+                      : <span className="community-muted">{t.noLive}</span>}
+                  {liveSession && isModerator && <button className="community-button secondary" type="button" disabled={openingLive} onClick={() => void openLive(false)}>{t.open}</button>}
+                </div>
+              </section>
+
+              <section className="community-panel community-chat">
+                <div className="community-section-heading">
+                  <h2>{t.chat}</h2><span className="community-count">{messages.length}</span>
+                </div>
+                <div className="community-message-list" aria-live="polite">
+                  {messages.length === 0 ? <p className="community-muted">{t.noMessages}</p> : messages.map((message) => (
+                    <article className={"community-message" + (message.user_id === userId ? " mine" : "")} key={message.id}>
+                      <strong>{message.user_id === userId ? "Moi" : displayPerson(message.profiles)}</strong>
+                      <p>{message.content}</p>
+                      <time>{new Date(message.created_at).toLocaleTimeString(language === "fr" ? "fr-FR" : language === "pt" ? "pt-PT" : language === "es" ? "es-ES" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</time>
+                    </article>
+                  ))}
+                </div>
+                <form className="community-message-form" onSubmit={(event) => void sendMessage(event)}>
+                  <input value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} maxLength={4000} placeholder={t.messagePlaceholder} />
+                  <button className="community-button primary" type="submit" disabled={!messageDraft.trim() || sending}>{t.send}</button>
+                </form>
+                <p className="community-attachment-note">{t.attachmentComing}</p>
+              </section>
+
+              {isModerator && (
+                <section className="community-panel community-moderation">
+                  <div className="community-section-heading"><h2>{t.members}</h2><span className="community-count">{activeMembers.length}</span></div>
+                  <h3>{t.requests} ({pendingMembers.length} {t.pendingCount})</h3>
+                  {pendingMembers.length === 0 ? <p className="community-muted">—</p> : pendingMembers.map((member) => (
+                    <div className="community-roster-row" key={member.user_id}>
+                      <span>{displayPerson(member.profiles)}</span>
+                      <div>
+                        <button className="community-small-button" type="button" onClick={() => void moderate(member.user_id, "approve")}>{t.approve}</button>
+                        <button className="community-small-button danger" type="button" onClick={() => void moderate(member.user_id, "reject")}>{t.reject}</button>
+                      </div>
+                    </div>
+                  ))}
+                  <h3>{t.activeMembers}</h3>
+                  {activeMembers.map((member) => (
+                    <div className="community-roster-row" key={member.user_id}>
+                      <span>{displayPerson(member.profiles)}{member.role === "owner_moderator" ? " · " + t.owner : ""}</span>
+                      {member.role === "member" && <button className="community-small-button danger" type="button" onClick={() => void moderate(member.user_id, "remove")}>×</button>}
+                    </div>
+                  ))}
+                  {selectedMembership?.role === "owner_moderator" && (
+                    <div className="community-transfer">
+                      <label>{t.transfer}
+                        <select value={newOwnerId} onChange={(event) => setNewOwnerId(event.target.value)}>
+                          <option value="">—</option>
+                          {activeMembers.filter((member) => member.role === "member").map((member) => (
+                            <option key={member.user_id} value={member.user_id}>{displayPerson(member.profiles)}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <button className="community-button secondary" type="button" disabled={!newOwnerId} onClick={() => void transferOwnership()}>{t.transferButton}</button>
+                    </div>
+                  )}
+                </section>
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      {liveSession && isMember && (
+        <LiveSession
+          key={liveSession.id}
+          groupId={selectedGroupId}
+          sessionId={liveSession.id}
+          onClose={() => { setLiveSession(null); if (selectedGroupId) void loadLiveSession(selectedGroupId); }}
+        />
+      )}
+    </section>
+  );
+}
