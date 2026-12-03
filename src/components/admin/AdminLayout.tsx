@@ -5,10 +5,10 @@ import { useLanguage } from "../../lib/i18n";
 export default function AdminLayout() {
   const language = useLanguage();
   const labels = {
-    fr: ["Navigation administrateur","Administration","Vue d’ensemble","Admissions","Dossiers candidats","Gestion","Utilisateurs","À venir","Enseignants","Formations","Accès des élèves","Évaluations","Calendrier","Feedback","Retour au site public","Se déconnecter","Espace sécurisé","Administrateur","Page d’accueil","Assistant MOÏSE","Préavis de suppression","Paramètres institutionnels"],
-    en: ["Administrator navigation","Administration","Overview","Admissions","Candidate applications","Management","Users","Coming soon","Teachers","Courses","Student access","Assessments","Calendar","Feedback","Back to public site","Sign out","Secure area","Administrator","Homepage","MOÏSE assistant","Deletion notices","Institution settings"],
-    pt: ["Navegação do administrador","Administração","Visão geral","Admissões","Candidaturas","Gestão","Utilizadores","Em breve","Professores","Cursos","Acesso dos alunos","Avaliações","Calendário","Feedback","Voltar ao site público","Terminar sessão","Área segura","Administrador","Página inicial","Assistente MOÏSE","Avisos de eliminação","Definições da instituição"],
-    es: ["Navegación del administrador","Administración","Resumen","Admisiones","Expedientes de candidatura","Gestión","Usuarios","Próximamente","Profesores","Cursos","Acceso de alumnos","Evaluaciones","Calendario","Comentarios","Volver al sitio público","Cerrar sesión","Área segura","Administrador","Página de inicio","Asistente MOÏSE","Avisos de eliminación","Ajustes de la institución"]
+    fr: ["Navigation administrateur","Administration","Vue d’ensemble","Admissions","Dossiers candidats","Gestion","Utilisateurs","À venir","Enseignants","Formations","Accès des élèves","Évaluations","Calendrier","Feedback","Retour au site public","Se déconnecter","Espace sécurisé","Administrateur","Page d’accueil","Assistant MOÏSE","Préavis de suppression","Paramètres institutionnels","Historique académique"],
+    en: ["Administrator navigation","Administration","Overview","Admissions","Candidate applications","Management","Users","Coming soon","Teachers","Courses","Student access","Assessments","Calendar","Feedback","Back to public site","Sign out","Secure area","Administrator","Homepage","MOÏSE assistant","Deletion notices","Institution settings","Academic history"],
+    pt: ["Navegação do administrador","Administração","Visão geral","Admissões","Candidaturas","Gestão","Utilizadores","Em breve","Professores","Cursos","Acesso dos alunos","Avaliações","Calendário","Feedback","Voltar ao site público","Terminar sessão","Área segura","Administrador","Página inicial","Assistente MOÏSE","Avisos de eliminação","Definições da instituição","Histórico académico"],
+    es: ["Navegación del administrador","Administración","Resumen","Admisiones","Expedientes de candidatura","Gestión","Usuarios","Próximamente","Profesores","Cursos","Acceso de alumnos","Evaluaciones","Calendario","Comentarios","Volver al sitio público","Cerrar sesión","Área segura","Administrador","Página de inicio","Asistente MOÏSE","Avisos de eliminación","Ajustes de la institución","Historial académico"]
   }[language];
   const { profile, session } = useAuth();
 
@@ -31,6 +31,7 @@ export default function AdminLayout() {
           <NavLink to="/admin/feedback">{labels[13]}</NavLink>
           <NavLink to="/admin/suppressions">{labels[20]}</NavLink>
           <NavLink to="/admin/parametres">{labels[21]}</NavLink>
+          <NavLink to="/admin/historique-academique">{labels[22]}</NavLink>
         </nav>
         <div className="admin-sidebar-footer">
           <span className="admin-user">{displayName(profile, session?.user.email)}</span>
