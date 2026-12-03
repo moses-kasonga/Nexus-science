@@ -261,6 +261,8 @@ export default function CommunityPage() {
     void loadCommunity();
   }, [authLoading, userId, loadCommunity]);
 
+  useEffect(() => { setLiveModalOpen(false); }, [selectedGroupId]);
+
   useEffect(() => {
     if (!selectedGroupId || !isMember) {
       setLiveModalOpen(false);
@@ -523,7 +525,7 @@ export default function CommunityPage() {
               <div className="community-group-list">
                 {groups.map((group) => {
                   const membership = membershipByGroup.get(group.id);
-                  const active = membership?.status === "active";
+                  const active = group.deletion_state === "active" && membership?.status === "active";
                   return (
                     <article key={group.id} className={"community-group-item" + (selectedGroupId === group.id ? " active" : "")}>
                       <button className="community-group-select" type="button" onClick={() => setSelectedGroupId(group.id)}>
@@ -533,7 +535,9 @@ export default function CommunityPage() {
                           <small>{t[group.subject]} · {group.visibility === "private" ? t.privateLabel : t.publicLabel}</small>
                         </span>
                       </button>
-                      {active
+                      {group.deletion_state === "deleting"
+                        ? <span className="community-status pending">{t.deleting}</span>
+                        : active
                         ? <span className="community-status">{membership?.role === "owner_moderator" ? t.owner : t.joined}</span>
                         : membership?.status === "pending"
                           ? <span className="community-status pending">{t.pending}</span>
