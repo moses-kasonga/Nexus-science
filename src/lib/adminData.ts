@@ -137,13 +137,23 @@ export async function setEnrollmentStatus(id: string, status: EnrollmentRow["sta
   if (error) fail(error, "L'inscription n'a pas pu être modifiée.");
 }
 
-export async function assignTeacher(courseId: string, teacherId: string): Promise<void> {
-  const { error } = await supabase.from("course_teachers").upsert({ course_id: courseId, teacher_id: teacherId }, { onConflict: "course_id,teacher_id", ignoreDuplicates: true });
+export async function assignTeacher(courseId: string, teacherId: string, reason: string): Promise<void> {
+  const { error } = await supabase.rpc("set_course_teacher_assignment", {
+    p_course_id: courseId,
+    p_teacher_id: teacherId,
+    p_assigned: true,
+    p_reason: reason.trim(),
+  });
   if (error) fail(error, "L'enseignant n'a pas pu être attribué au cours.");
 }
 
-export async function unassignTeacher(courseId: string, teacherId: string): Promise<void> {
-  const { error } = await supabase.from("course_teachers").delete().eq("course_id", courseId).eq("teacher_id", teacherId);
+export async function unassignTeacher(courseId: string, teacherId: string, reason: string): Promise<void> {
+  const { error } = await supabase.rpc("set_course_teacher_assignment", {
+    p_course_id: courseId,
+    p_teacher_id: teacherId,
+    p_assigned: false,
+    p_reason: reason.trim(),
+  });
   if (error) fail(error, "L'enseignant n'a pas pu être retiré du cours.");
 }
 
@@ -182,4 +192,47 @@ export async function approveApplication(id: string): Promise<void> {
 export async function rejectApplication(id: string, reason: string): Promise<void> {
   const { error } = await supabase.rpc("reject_teacher_application", { p_application_id: id, p_reason: reason.trim() || null });
   if (error) fail(error, message("applicationReject"));
+}
+
+
+export type CourseTeacherHistoryRow = {
+  id: number;
+  course_id: string;
+  teacher_id: string;
+  action: "baseline" | "assigned" | "unassigned";
+  actor_id: string | null;
+  occurred_at: string;
+  source: string;
+  reason: string;
+};
+
+export type ProfileRoleHistoryRow = {
+  id: number;
+  profile_id: string;
+  old_role: Role | null;
+  new_role: Role;
+  event_type: "baseline" | "profile_created" | "role_changed";
+  actor_id: string | null;
+  changed_at: string;
+  source: string;
+  reason: string;
+};
+
+export async function listCourseTeacherHistory(limit = 100): Promise<CourseTeacherHistoryRow[]> {
+  const { data, error } = await supabase.rpc("get_course_teacher_history", {
+    p_course_id: null,
+    p_teacher_id: null,
+    p_limit: limit,
+  });
+  if (error) fail(error, message("coursesLoad"));
+  return (data ?? []) as CourseTeacherHistoryRow[];
+}
+
+export async function listProfileRoleHistory(limit = 100): Promise<ProfileRoleHistoryRow[]> {
+  const { data, error } = await supabase.rpc("get_profile_role_history", {
+    p_profile_id: null,
+    p_limit: limit,
+  });
+  if (error) fail(error, message("peopleLoad"));
+  return (data ?? []) as ProfileRoleHistoryRow[];
 }
