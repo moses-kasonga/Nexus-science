@@ -564,3 +564,20 @@ The targeted migration `20261203083056_protect_academic_identity_from_auth_delet
 - No Auth user was deleted, no academic record was modified or anonymized, no retention case table or worker was installed by this migration, and no cron was created or activated. This migration only establishes the prerequisite academic-identity protection.
 
 Staging was not modified by this Production-only application. The retention worker, admin Edge Function, SMTP configuration, Vault credentials, and scheduled job remain separate deployment steps and must not be considered active.
+
+
+## Production-only application — student retention database core (2026-12-03)
+
+The targeted migration `20261203083802_install_student_retention_core_without_scheduler.sql` was applied directly to Supabase Production project `zggyzsnracscupaigjcs`.
+
+- Production ledger version: `20261203083802`; name: `install_student_retention_core_without_scheduler`.
+- This is a Production adaptation of the staged retention database logic. It deliberately does **not** install `pg_cron` or `pg_net`, schedule any job, seed any Staging publishable key, or call Auth deletion.
+- Created `private.student_retention_cases` and `private.student_retention_cron_credentials`; both have RLS enabled and direct table privileges revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`.
+- Installed activity tracking, work-claim, notice status, delete-failure, deletion-authorization, recovery-aware finalization, and admin-list RPCs. All public retention RPCs use `SECURITY DEFINER` with empty `search_path`; operational RPCs and the PII admin accessor are service-role-only.
+- The finalizer uses the validated private academic-subject registry established by `20261203083056_protect_academic_identity_from_auth_deletion.sql`, and is based on the later recovery-aware implementation.
+- Deletion authorization checks current activity, student role, at least 24 hours since notice and the recorded deadline, active course-teacher assignments, course ownership, teacher-invitation creation, and teacher applications.
+- A BEFORE INSERT trigger blocks cases for users who already have teacher applications; an AFTER INSERT/UPDATE trigger blocks an open case when a teacher application is subsequently created.
+- Post-application verification: retention case table is empty; academic subject registry remains at 4 rows; both private retention tables have RLS; no direct table SELECT is granted to client/service roles; retention RPCs are executable by `service_role` only; teacher-application guards are present.
+- No Auth account was deleted, no email was sent, no retention cases were created, and no automated schedule was installed or enabled. The inactivity scanner is not running.
+
+Staging was not modified. Edge Functions, Production Vault credentials, SMTP secrets, and any Production-only cron job remain separate steps. Do not run `supabase db push` until Staging/Production migration histories have been reconciled file by file.
