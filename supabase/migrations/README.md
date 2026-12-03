@@ -547,3 +547,20 @@ The feature in PR #15 was deployed to Production after its schema migration and 
 - PR #15 was merged as commit `3af36d65f2ce0da5b411a7fa123591104d2fce46`. Vercel Production deployment `dpl_6wcicieQwRg1ukBC3oToQ64vonwG` is `READY`, with stable alias `https://nexus-science-rho.vercel.app`. `tsc --noEmit` and `vite build` succeeded. Vite emitted the existing large-chunk warning for the 727.24 kB minified JavaScript bundle.
 
 The Production migration file prefix and the remote Production ledger version differ because the remote migration tool recorded its execution timestamp. Preserve this mapping and do not rename/replay the source migration or rewrite ledger rows as a quick fix. `supabase db push`, `migration up`, and `--include-all` remain blocked until the independent Production and Staging migration histories are reconciled file-by-file.
+
+
+## Production-only application — academic identity protection (2026-12-03)
+
+The targeted migration `20261203083056_protect_academic_identity_from_auth_deletion.sql` was applied directly to Supabase Production project `zggyzsnracscupaigjcs`.
+
+- Production migration ledger: version `20261203083056`, name `protect_academic_identity_from_auth_deletion`.
+- The source migration filename is aligned with the exact Production ledger version. Do not replay or rename this migration, and do not run `supabase db push` until the existing Staging/Production migration histories have been reconciled file by file.
+- `private.student_retention_subjects` was created with RLS enabled and direct table privileges revoked from `PUBLIC`, `anon`, `authenticated`, and `service_role`.
+- The existing Auth identities and academic subject IDs were registered before changing constraints. The initial registry contains 4 subjects.
+- `assessment_attempts.student_id`, `assessment_results.student_id`, and `enrollments.student_id` now reference the private registry with validated `ON DELETE RESTRICT` constraints instead of cascading from `auth.users`.
+- Nullable attribution references for graders, assessment creators, enrollment grantors, and application reviewers now use validated `ON DELETE SET NULL` constraints.
+- Profile and academic-record triggers maintain the subject registry and reject academic references without a registered subject.
+- Post-application verification: 1 assessment attempt, 2 assessment results, and 2 enrollments remain present; no row in those three tables lacks a matching private subject. All replacement constraints are validated. Direct SELECT is denied to `anon`, `authenticated`, and `service_role`.
+- No Auth user was deleted, no academic record was modified or anonymized, no retention case table or worker was installed by this migration, and no cron was created or activated. This migration only establishes the prerequisite academic-identity protection.
+
+Staging was not modified by this Production-only application. The retention worker, admin Edge Function, SMTP configuration, Vault credentials, and scheduled job remain separate deployment steps and must not be considered active.
