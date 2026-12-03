@@ -391,3 +391,17 @@
   .community-attachment-note { overflow-wrap: anywhere; }
   .community-empty { padding: 34px 14px; }
 }
+
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .community-mobile-toolbar .community-mobile-nav-button:first-child {
+    display: none;
+  }
+  .community-drawer-backdrop {
+    position: fixed;
+    z-index: 40;
+    inset: 64px 0 0;
+    border: 0;
+    background: rgba(3, 12, 17, .58);
+  }
+}
