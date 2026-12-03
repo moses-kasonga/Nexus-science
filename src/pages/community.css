@@ -583,3 +583,59 @@
   .community-group-item { border-radius: 14px; margin-bottom: 7px; }
   .community-group-select { min-height: 66px; align-items: center; }
 }
+
+
+/* Resolve legacy drawer rules for the mobile two-screen messenger layout. */
+@media (max-width: 767px) {
+  .community-page:not(.mobile-chat-open) .community-sidebar {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    width: 100%;
+    max-height: none;
+    overflow-y: auto;
+    padding: 0 10px 12px;
+    border: 0;
+    box-shadow: none;
+    transform: none;
+    transition: none;
+    background: transparent;
+  }
+  .community-page.mobile-chat-open .community-sidebar {
+    display: none;
+  }
+  .community-page:not(.mobile-chat-open) .community-main {
+    display: none;
+  }
+  .community-page.mobile-chat-open .community-main {
+    display: flex;
+  }
+  .community-page .community-layout {
+    display: flex;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .community-page .community-sidebar > .community-panel {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+  .community-page .community-sidebar > .community-panel:first-child {
+    flex: 1 1 auto;
+  }
+  .community-page.mobile-chat-open .community-details {
+    position: fixed;
+    z-index: 41;
+    top: 64px;
+    right: 0;
+    bottom: 0;
+    width: min(88vw, 360px);
+    max-height: none;
+    overflow-y: auto;
+    padding: 18px;
+    transform: translateX(105%);
+  }
+  .community-page.mobile-chat-open .community-details.is-open {
+    transform: translateX(0);
+  }
+}
