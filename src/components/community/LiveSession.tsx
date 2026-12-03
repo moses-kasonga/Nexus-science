@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { displayName, useAuth } from "../../lib/auth";
+import { useAuth } from "../../lib/auth";
 import { useLanguage } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
 
@@ -62,7 +62,7 @@ function personName(person?: { first_name: string | null; last_name: string | nu
 }
 
 export default function LiveSession({ groupId, sessionId, onClose }: Props) {
-  const { session, profile, loading: authLoading } = useAuth();
+  const { session, loading: authLoading } = useAuth();
   const language = useLanguage();
   const t = labels[language];
   const userId = session?.user.id ?? null;
@@ -155,7 +155,7 @@ export default function LiveSession({ groupId, sessionId, onClose }: Props) {
           const row = payload.new as { id?: string } | null;
           if (!row?.id) return;
           const { data } = await supabase.from("community_messages")
-            .select("id,user_id,type,content,created_at,profiles(first_name,last_name)")
+            .select("id,session_id,user_id,type,content,created_at,profiles(first_name,last_name)")
             .eq("id", row.id).maybeSingle();
           if (!data || data.session_id !== sessionId) return;
           setMessages((previous) => {
