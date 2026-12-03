@@ -211,7 +211,7 @@ export default function CommunityPage() {
       setShowPreferences(false);
     } else {
       setPreferencesReady(false);
-      setShowPreferences(true);
+      setShowPreferences(false);
     }
     const visibleGroups = (groupResult.data ?? []) as CommunityGroup[];
     const ownMemberships = (membershipResult.data ?? []) as Membership[];
@@ -500,7 +500,14 @@ export default function CommunityPage() {
       {error && <div className="community-alert error" role="alert">{error}</div>}
       {notice && <div className="community-alert success" role="status">{notice}</div>}
 
-      {(!preferencesReady || showPreferences) && (
+      {!preferencesReady && !showPreferences && (
+        <section className="community-preferences-prompt" aria-live="polite">
+          <span>{t.profileSaved}</span>
+          <button className="community-small-button" type="button" onClick={() => setShowPreferences(true)}>{t.profile}</button>
+        </section>
+      )}
+
+      {showPreferences && (
         <section className="community-panel community-preferences">
           <div className="community-section-heading">
             <div><p className="community-eyebrow">{t.profile}</p><p className="community-muted">{t.profileSaved}</p></div>
