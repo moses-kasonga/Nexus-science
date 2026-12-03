@@ -35,7 +35,7 @@ const copy = {
     save: "Enregistrer mes préférences", saved: "Préférences enregistrées.", chooseTwo: "Sélectionne deux matières exactement.",
     high_school: "Lycée", university: "Université", professional: "Professionnel", self_taught: "Autodidacte",
     biology: "Biologie", chemistry: "Chimie", mathematics: "Mathématiques", physics: "Physique", health: "Santé", general: "Général",
-    discover: "Découvrir les groupes", create: "Créer un groupe", groupName: "Nom du groupe", description: "Description",
+    discover: "Découvrir les groupes", groupsPanel: "Mes groupes", detailsPanel: "Infos et modération", closePanel: "Fermer le panneau", groupInformation: "Informations du groupe", create: "Créer un groupe", groupName: "Nom du groupe", description: "Description",
     visibility: "Visibilité", public: "Public", private: "Privé", subject: "Matière principale", linkedCourse: "Formation associée (facultatif)",
     noCourse: "Aucune formation", createButton: "Créer le groupe", groupsEmpty: "Aucun groupe disponible pour le moment.",
     join: "Rejoindre", request: "Demander à rejoindre", pending: "Demande en attente", joined: "Membre", blocked: "Accès bloqué",
@@ -59,7 +59,7 @@ const copy = {
     save: "Save my preferences", saved: "Preferences saved.", chooseTwo: "Select exactly two subjects.",
     high_school: "High school", university: "University", professional: "Professional", self_taught: "Self-taught",
     biology: "Biology", chemistry: "Chemistry", mathematics: "Mathematics", physics: "Physics", health: "Health", general: "General",
-    discover: "Discover groups", create: "Create a group", groupName: "Group name", description: "Description",
+    discover: "Discover groups", groupsPanel: "My groups", detailsPanel: "Info and moderation", closePanel: "Close panel", groupInformation: "Group information", create: "Create a group", groupName: "Group name", description: "Description",
     visibility: "Visibility", public: "Public", private: "Private", subject: "Main subject", linkedCourse: "Linked course (optional)",
     noCourse: "No course", createButton: "Create group", groupsEmpty: "No groups are available yet.",
     join: "Join", request: "Request to join", pending: "Request pending", joined: "Member", blocked: "Access blocked",
@@ -83,7 +83,7 @@ const copy = {
     save: "Guardar preferências", saved: "Preferências guardadas.", chooseTwo: "Seleciona exatamente duas disciplinas.",
     high_school: "Ensino secundário", university: "Universidade", professional: "Profissional", self_taught: "Autodidata",
     biology: "Biologia", chemistry: "Química", mathematics: "Matemática", physics: "Física", health: "Saúde", general: "Geral",
-    discover: "Descobrir grupos", create: "Criar um grupo", groupName: "Nome do grupo", description: "Descrição",
+    discover: "Descobrir grupos", groupsPanel: "Os meus grupos", detailsPanel: "Informações e moderação", closePanel: "Fechar painel", groupInformation: "Informações do grupo", create: "Criar um grupo", groupName: "Nome do grupo", description: "Descrição",
     visibility: "Visibilidade", public: "Público", private: "Privado", subject: "Disciplina principal", linkedCourse: "Curso associado (opcional)",
     noCourse: "Nenhum curso", createButton: "Criar grupo", groupsEmpty: "Ainda não há grupos disponíveis.",
     join: "Aderir", request: "Pedir para aderir", pending: "Pedido pendente", joined: "Membro", blocked: "Acesso bloqueado",
@@ -107,7 +107,7 @@ const copy = {
     save: "Guardar preferencias", saved: "Preferencias guardadas.", chooseTwo: "Selecciona exactamente dos materias.",
     high_school: "Secundaria", university: "Universidad", professional: "Profesional", self_taught: "Autodidacta",
     biology: "Biología", chemistry: "Química", mathematics: "Matemáticas", physics: "Física", health: "Salud", general: "General",
-    discover: "Descubrir grupos", create: "Crear un grupo", groupName: "Nombre del grupo", description: "Descripción",
+    discover: "Descubrir grupos", groupsPanel: "Mis grupos", detailsPanel: "Información y moderación", closePanel: "Cerrar panel", groupInformation: "Información del grupo", create: "Crear un grupo", groupName: "Nombre del grupo", description: "Descripción",
     visibility: "Visibilidad", public: "Público", private: "Privado", subject: "Materia principal", linkedCourse: "Curso asociado (opcional)",
     noCourse: "Ningún curso", createButton: "Crear grupo", groupsEmpty: "Todavía no hay grupos disponibles.",
     join: "Unirse", request: "Solicitar unirse", pending: "Solicitud pendiente", joined: "Miembro", blocked: "Acceso bloqueado",
@@ -174,6 +174,7 @@ export default function CommunityPage() {
   const [pendingMembers, setPendingMembers] = useState<RosterMember[]>([]);
   const [activeMembers, setActiveMembers] = useState<RosterMember[]>([]);
   const [newOwnerId, setNewOwnerId] = useState("");
+  const [mobileDrawer, setMobileDrawer] = useState<"groups" | "details" | null>(null);
 
   const membershipByGroup = useMemo(
     () => new Map(memberships.map((membership) => [membership.group_id, membership])),
@@ -262,6 +263,20 @@ export default function CommunityPage() {
   }, [authLoading, userId, loadCommunity]);
 
   useEffect(() => { setLiveModalOpen(false); }, [selectedGroupId]);
+
+  useEffect(() => {
+    if (!mobileDrawer) return;
+    const previousOverflow = document.body.style.overflow;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileDrawer(null);
+    };
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileDrawer]);
 
   useEffect(() => {
     if (!selectedGroupId || !isMember) {
@@ -516,7 +531,7 @@ export default function CommunityPage() {
       )}
 
       <div className="community-layout">
-        <aside className="community-sidebar">
+        <aside className={"community-sidebar" + (mobileDrawer === "groups" ? " is-open" : "")} id="community-group-sidebar" aria-label={t.groupsPanel}>
           <section className="community-panel">
             <div className="community-section-heading">
               <h2>{t.discover}</h2><span className="community-count">{groups.length}</span>
@@ -528,7 +543,7 @@ export default function CommunityPage() {
                   const active = group.deletion_state === "active" && membership?.status === "active";
                   return (
                     <article key={group.id} className={"community-group-item" + (selectedGroupId === group.id ? " active" : "")}>
-                      <button className="community-group-select" type="button" onClick={() => setSelectedGroupId(group.id)}>
+                      <button className="community-group-select" type="button" onClick={() => { setSelectedGroupId(group.id); setMobileDrawer(null); }}>
                         <span className="community-group-icon">✦</span>
                         <span className="community-group-copy">
                           <strong>{group.name}</strong>
@@ -586,8 +601,28 @@ export default function CommunityPage() {
             </form>
           </section>
         </aside>
-
         <main className="community-main">
+          <div className="community-mobile-toolbar" aria-label={t.groupsPanel}>
+            <button
+              className="community-mobile-nav-button"
+              type="button"
+              aria-controls="community-group-sidebar"
+              aria-expanded={mobileDrawer === "groups"}
+              onClick={() => setMobileDrawer((current) => current === "groups" ? null : "groups")}
+            >
+              <span aria-hidden="true">☰</span>{t.groupsPanel}
+            </button>
+            <button
+              className="community-mobile-nav-button"
+              type="button"
+              aria-controls="community-group-details"
+              aria-expanded={mobileDrawer === "details"}
+              onClick={() => setMobileDrawer((current) => current === "details" ? null : "details")}
+            >
+              <span aria-hidden="true">⚙</span>{t.detailsPanel}
+            </button>
+          </div>
+
           {!selectedGroup ? (
             <section className="community-panel community-empty"><span>🌱</span><p>{t.noGroups}</p></section>
           ) : selectedGroup.deletion_state === "deleting" ? (
@@ -658,7 +693,44 @@ export default function CommunityPage() {
                 </div>
               </section>
 
-              {isModerator && (
+
+            </>
+          )}
+
+        </main>
+
+        <aside
+          className={"community-details" + (mobileDrawer === "details" ? " is-open" : "")}
+          id="community-group-details"
+          aria-label={t.detailsPanel}
+        >
+          <div className="community-details-heading">
+            <h2>{t.detailsPanel}</h2>
+            <button className="community-link-button" type="button" onClick={() => setMobileDrawer(null)} aria-label={t.closePanel}>×</button>
+          </div>
+          <section className="community-panel community-info">
+            <div className="community-section-heading"><h2>{t.groupInformation}</h2></div>
+            {selectedGroup ? (
+              <>
+                <h3>{selectedGroup.name}</h3>
+                <p className="community-muted">{selectedGroup.description || t[selectedGroup.subject]}</p>
+                <dl className="community-info-meta">
+                  <div><dt>{t.subject}</dt><dd>{t[selectedGroup.subject]}</dd></div>
+                  <div><dt>{t.visibility}</dt><dd>{selectedGroup.visibility === "private" ? t.privateLabel : t.publicLabel}</dd></div>
+                  {selectedGroup.education_level && (
+                    <div><dt>{t.level}</dt><dd>{t[selectedGroup.education_level]}</dd></div>
+                  )}
+                  {selectedGroup.course_id && (
+                    <div>
+                      <dt>{t.linkedCourse}</dt>
+                      <dd>{courses.find((course) => course.id === selectedGroup.course_id)?.name ?? selectedGroup.course_id.slice(0, 8)}</dd>
+                    </div>
+                  )}
+                </dl>
+              </>
+            ) : <p className="community-muted">{t.noGroups}</p>}
+          </section>
+                        {isModerator && (
                 <section className="community-panel community-moderation">
                   <div className="community-section-heading"><h2>{t.members}</h2><span className="community-count">{activeMembers.length}</span></div>
                   <h3>{t.requests} ({pendingMembers.length} {t.pendingCount})</h3>
@@ -693,12 +765,16 @@ export default function CommunityPage() {
                   )}
                 </section>
               )}
-            </>
-          )}
-        </main>
-      </div>
-
-      {liveSession && isMember && liveModalOpen && (
+        </aside>
+        {mobileDrawer && (
+          <button
+            className="community-drawer-backdrop"
+            type="button"
+            aria-label={t.closePanel}
+            onClick={() => setMobileDrawer(null)}
+          />
+        )}
+      </div>      {liveSession && isMember && liveModalOpen && (
         <LiveSession
           key={liveSession.id}
           groupId={selectedGroupId}
