@@ -1,6 +1,6 @@
 # Student account retention worker
 
-This Edge Function is invoked by the staging project's `pg_cron` job every ten minutes.
+This Edge Function is invoked only by a separately configured Production cron job. Do not enable the schedule until the Production URL, Vault token hash, SMTP secrets, and end-to-end dry runs have been verified.
 
 ## Security
 
@@ -13,14 +13,14 @@ This Edge Function is invoked by the staging project's `pg_cron` job every ten m
 
 ## Required Edge Function secrets
 
-Configure these in the **staging Supabase project** under Edge Function secrets:
+Configure these in the **Production Supabase project** under Edge Function secrets:
 
 - `SMTP_HOST` — normally `smtp.gmail.com`
 - `SMTP_PORT` — `465` or `587`
 - `SMTP_USER` — sender mailbox
 - `SMTP_PASS` — mailbox app password or SMTP credential
 - `FEEDBACK_FROM_EMAIL` — must match `SMTP_USER`
-- `APP_ORIGIN` — exact HTTPS origin of the staging/Preview application
+- `APP_ORIGIN` — exact HTTPS origin `https://nexus-science-rho.vercel.app`
 
 Do not copy Production credentials into Staging. Do not commit these values. Supabase injects `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` into the Edge Runtime.
 
@@ -34,3 +34,10 @@ Do not copy Production credentials into Staging. Do not commit these values. Sup
 - After Auth deletion, free-text and personal records are erased; quantitative assessment history and revoked enrollment records are retained under a random pseudonymous UUID.
 
 If SMTP secrets are absent or invalid, the case remains in a retry state and no deletion is performed.
+
+
+## Production activation gate
+
+- Keep the cron job disabled until SMTP delivery has been tested, the Production Edge Function secrets are present, the Vault bearer token is registered, and a no-deletion worker test has succeeded.
+- The current Production admin Edge Function allows only the Production alias and the current Production deployment hostname; Staging/Preview origins are not allowed.
+- Never reuse Staging Vault secrets, publishable keys, or function environment values in Production.
