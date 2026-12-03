@@ -364,6 +364,7 @@ export default function CommunityPage() {
     setCreatingGroup(false);
     if (createError) { setError(createError.message); return; }
     setGroupName(""); setGroupDescription(""); setCourseId(""); setGroupLevel("");
+    setShowCreateGroup(false);
     await loadCommunity();
     if (data?.id) setSelectedGroupId(data.id);
     setNotice(t.groupCreated);
