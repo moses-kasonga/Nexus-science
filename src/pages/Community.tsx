@@ -20,6 +20,7 @@ type CommunityMessage = {
   id: string; group_id: string; session_id: string | null; user_id: string | null;
   type: string; content: string; created_at: string;
   profiles?: { first_name: string | null; last_name: string | null } | null;
+  community_message_attachments?: { id: string; original_filename: string; storage_path: string; mime_type: string; byte_size: number }[];
 };
 type RosterMember = {
   user_id: string; role: "member" | "owner_moderator"; status: string; created_at: string;
@@ -50,7 +51,7 @@ const copy = {
     noGroups: "Choisis un groupe pour voir ses échanges.", profileSaved: "Configure ton niveau et tes deux matières pour commencer.",
     sessionError: "Impossible d'ouvrir la Révision Live.", pendingCount: "en attente", allSubjects: "Toutes les matières",
     titleLive: "Révision", livePhase: "Phase 1 · Questions et réponses en temps réel · Sans audio ni vidéo",
-    attachmentComing: "Les pièces jointes seront activées dans l'étape suivante."
+    attachmentComing: "Images et PDF · 10 Mo maximum", attach: "Joindre", uploading: "Envoi…", retryUpload: "Finaliser l’envoi"
   },
   en: {
     eyebrow: "NEXUS COMMUNITY", title: "Study with the world", intro: "Learn, exchange ideas and grow with a scientific community.",
@@ -74,7 +75,7 @@ const copy = {
     noGroups: "Choose a group to view its conversations.", profileSaved: "Set your level and two subjects to get started.",
     sessionError: "Unable to open Live revision.", pendingCount: "pending", allSubjects: "All subjects",
     titleLive: "Revision", livePhase: "Phase 1 · Real-time questions and answers · No audio or video",
-    attachmentComing: "Attachments will be enabled in the next step."
+    attachmentComing: "Images and PDF · 10 MB maximum", attach: "Attach", uploading: "Uploading…", retryUpload: "Finalize upload"
   },
   pt: {
     eyebrow: "NEXUS COMMUNITY", title: "Estuda com o mundo", intro: "Aprende, partilha ideias e evolui com uma comunidade científica.",
@@ -98,7 +99,7 @@ const copy = {
     noGroups: "Escolhe um grupo para ver as conversas.", profileSaved: "Define o teu nível e duas disciplinas para começar.",
     sessionError: "Não foi possível abrir a Revisão Live.", pendingCount: "pendentes", allSubjects: "Todas as disciplinas",
     titleLive: "Revisão", livePhase: "Fase 1 · Perguntas e respostas em tempo real · Sem áudio ou vídeo",
-    attachmentComing: "Os anexos serão ativados na próxima etapa."
+    attachmentComing: "Imagens e PDF · máximo de 10 MB", attach: "Anexar", uploading: "A enviar…", retryUpload: "Finalizar envio"
   },
   es: {
     eyebrow: "NEXUS COMMUNITY", title: "Estudia con el mundo", intro: "Aprende, comparte ideas y progresa con una comunidad científica.",
@@ -122,7 +123,7 @@ const copy = {
     noGroups: "Elige un grupo para ver sus conversaciones.", profileSaved: "Configura tu nivel y dos materias para empezar.",
     sessionError: "No se pudo abrir la Revisión Live.", pendingCount: "pendientes", allSubjects: "Todas las materias",
     titleLive: "Revisión", livePhase: "Fase 1 · Preguntas y respuestas en tiempo real · Sin audio ni vídeo",
-    attachmentComing: "Los archivos adjuntos se activarán en el siguiente paso."
+    attachmentComing: "Imágenes y PDF · máximo de 10 MB", attach: "Adjuntar", uploading: "Subiendo…", retryUpload: "Finalizar envío"
   }
 } as const;
 
@@ -163,6 +164,9 @@ export default function CommunityPage() {
   const [messages, setMessages] = useState<CommunityMessage[]>([]);
   const [messageDraft, setMessageDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [pendingAttachmentId, setPendingAttachmentId] = useState<string | null>(null);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
   const [liveSession, setLiveSession] = useState<LiveSessionInfo | null>(null);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [openingLive, setOpeningLive] = useState(false);
@@ -219,7 +223,7 @@ export default function CommunityPage() {
 
   const loadMessages = useCallback(async (groupId: string) => {
     const { data, error: messageError } = await supabase.from("community_messages")
-      .select("id,group_id,session_id,user_id,type,content,created_at,profiles(first_name,last_name)")
+      .select("id,group_id,session_id,user_id,type,content,created_at,profiles(first_name,last_name),community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
       .eq("group_id", groupId).is("session_id", null)
       .order("created_at", { ascending: true }).limit(100);
     if (messageError) { setError(messageError.message); return; }
@@ -352,6 +356,55 @@ export default function CommunityPage() {
     setSending(false);
     if (sendError) { setError(sendError.message); return; }
     setMessageDraft("");
+  };
+
+  const finalizeAttachment = async (attachmentId: string) => {
+    setUploadingAttachment(true); setError("");
+    const { error: finalizeError } = await supabase.functions.invoke("community-attachment-finalize", {
+      body: { attachment_id: attachmentId }
+    });
+    setUploadingAttachment(false);
+    if (finalizeError) { setError(finalizeError.message); return; }
+    setPendingAttachmentId(null); setAttachmentFile(null);
+    if (selectedGroupId) await loadMessages(selectedGroupId);
+  };
+
+  const uploadAttachment = async () => {
+    if (!selectedGroup || !userId || !attachmentFile || uploadingAttachment) return;
+    const allowed = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+    if (!allowed.includes(attachmentFile.type) || attachmentFile.size < 1 || attachmentFile.size > 10 * 1024 * 1024) {
+      setError("Format non pris en charge ou fichier supérieur à 10 Mo.");
+      return;
+    }
+    setUploadingAttachment(true); setError("");
+    const { data: reservation, error: reserveError } = await supabase.rpc("community_reserve_message_attachment", {
+      p_group_id: selectedGroup.id,
+      p_request_key: crypto.randomUUID(),
+      p_filename: attachmentFile.name,
+      p_mime_type: attachmentFile.type,
+      p_byte_size: attachmentFile.size,
+      p_caption: ""
+    });
+    if (reserveError || !reservation?.attachment_id || !reservation?.storage_path) {
+      setUploadingAttachment(false); setError(reserveError?.message || t.error); return;
+    }
+    setPendingAttachmentId(reservation.attachment_id);
+    const { error: uploadError } = await supabase.storage.from("community-attachments").upload(
+      reservation.storage_path, attachmentFile,
+      { upsert: false, contentType: attachmentFile.type, cacheControl: "3600" }
+    );
+    if (uploadError) {
+      await supabase.rpc("community_fail_message_attachment", { p_attachment_id: reservation.attachment_id });
+      setPendingAttachmentId(null); setUploadingAttachment(false); setError(uploadError.message); return;
+    }
+    setUploadingAttachment(false);
+    await finalizeAttachment(reservation.attachment_id);
+  };
+
+  const openAttachment = async (storagePath: string) => {
+    const { data, error: urlError } = await supabase.storage.from("community-attachments").createSignedUrl(storagePath, 60);
+    if (urlError || !data?.signedUrl) { setError(urlError?.message || t.error); return; }
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   };
 
   const openLive = async (start: boolean) => {
@@ -557,7 +610,11 @@ export default function CommunityPage() {
                   {messages.length === 0 ? <p className="community-muted">{t.noMessages}</p> : messages.map((message) => (
                     <article className={"community-message" + (message.user_id === userId ? " mine" : "")} key={message.id}>
                       <strong>{message.user_id === userId ? "Moi" : displayPerson(message.profiles)}</strong>
-                      <p>{message.content}</p>
+                      {message.type === "attachment" && message.community_message_attachments?.[0] ? (
+                        <button className="community-attachment-link" type="button" onClick={() => void openAttachment(message.community_message_attachments![0].storage_path)}>
+                          📎 {message.community_message_attachments[0].original_filename}
+                        </button>
+                      ) : <p>{message.content}</p>}
                       <time>{new Date(message.created_at).toLocaleTimeString(language === "fr" ? "fr-FR" : language === "pt" ? "pt-PT" : language === "es" ? "es-ES" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</time>
                     </article>
                   ))}
@@ -565,8 +622,13 @@ export default function CommunityPage() {
                 <form className="community-message-form" onSubmit={(event) => void sendMessage(event)}>
                   <input value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} maxLength={4000} placeholder={t.messagePlaceholder} />
                   <button className="community-button primary" type="submit" disabled={!messageDraft.trim() || sending}>{t.send}</button>
+                  <label className="community-attach-button" title={t.attach}>📎<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => setAttachmentFile(event.target.files?.[0] ?? null)} /></label>
                 </form>
-                <p className="community-attachment-note">{t.attachmentComing}</p>
+                <div className="community-attachment-actions">
+                  <span className="community-attachment-note">{attachmentFile ? attachmentFile.name : t.attachmentComing}</span>
+                  {attachmentFile && <button className="community-small-button" type="button" disabled={uploadingAttachment} onClick={() => void uploadAttachment()}>{uploadingAttachment ? t.uploading : t.attach}</button>}
+                  {pendingAttachmentId && <button className="community-small-button" type="button" disabled={uploadingAttachment} onClick={() => void finalizeAttachment(pendingAttachmentId)}>{t.retryUpload}</button>}
+                </div>
               </section>
 
               {isModerator && (
