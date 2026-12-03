@@ -405,3 +405,83 @@
     background: rgba(3, 12, 17, .58);
   }
 }
+
+
+/* Mobile-first conversation workspace corrections. */
+.community-preferences-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: .82rem;
+}
+.community-preferences-prompt .community-small-button { flex: 0 0 auto; margin: 0; }
+
+@media (max-width: 767px) {
+  .community-page.wrap {
+    height: calc(100dvh - 64px);
+    max-height: calc(100dvh - 64px);
+    padding: 8px 0 0;
+    overflow: hidden;
+  }
+  .community-preferences-prompt { margin: 4px 12px 8px; }
+  .community-preferences {
+    max-height: min(55dvh, 440px);
+    flex: 0 0 auto;
+    margin: 4px 12px 8px;
+  }
+  .community-layout {
+    display: flex;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .community-main {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 10px 8px;
+    gap: 8px;
+  }
+  .community-mobile-toolbar { flex: 0 0 auto; padding: 0 2px 6px; }
+  .community-group-header {
+    flex: 0 0 auto;
+    padding: 10px 12px;
+  }
+  .community-group-header > div:first-child { min-width: 0; }
+  .community-group-header h2 { overflow-wrap: anywhere; }
+  .community-live-actions { gap: 6px; }
+  .community-chat {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    overflow: hidden;
+    padding: 10px;
+  }
+  .community-message-list {
+    display: flex;
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .community-message-form {
+    flex: 0 0 auto;
+    flex-direction: row;
+    gap: 6px;
+    padding-top: 8px;
+  }
+  .community-message-form input { flex: 1 1 0; width: 0; min-width: 0; }
+  .community-message-form .community-button { width: auto; padding-inline: 11px; }
+  .community-attachment-actions { flex: 0 0 auto; }
+}
