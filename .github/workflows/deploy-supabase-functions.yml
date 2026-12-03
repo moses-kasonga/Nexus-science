@@ -78,3 +78,6 @@ jobs:
 
       - name: Deploy Community attachment verifier (JWT required)
         run: npx --yes supabase@3.4.0 functions deploy community-attachment-finalize --project-ref "$SUPABASE_PROJECT_REF"
+
+      - name: Deploy Community group deletion worker (JWT required)
+        run: npx --yes supabase@3.4.0 functions deploy community-delete-group --project-ref "$SUPABASE_PROJECT_REF"
