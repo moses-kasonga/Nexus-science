@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "../../lib/auth";
 import { useLanguage } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
