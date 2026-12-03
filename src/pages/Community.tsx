@@ -281,7 +281,7 @@ export default function CommunityPage() {
         const row = payload.new as { id?: string } | null;
         if (!row?.id) return;
         const { data } = await supabase.from("community_messages")
-          .select("id,group_id,session_id,user_id,type,content,created_at,profiles(first_name,last_name)")
+          .select("id,group_id,session_id,user_id,type,content,created_at,profiles(first_name,last_name),community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
           .eq("id", row.id).maybeSingle();
         if (!data || data.session_id) return;
         setMessages((previous) => {
