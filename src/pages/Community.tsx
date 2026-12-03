@@ -12,7 +12,7 @@ type GroupSubject = Subject | "general";
 type CommunityGroup = {
   id: string; name: string; description: string; visibility: "public" | "private";
   subject: GroupSubject; education_level: EducationLevel | null; course_id: string | null;
-  owner_id: string; created_at: string;
+  owner_id: string; created_at: string; deletion_state: "active" | "deleting";
 };
 type Membership = { group_id: string; user_id: string; role: "member" | "owner_moderator"; status: "pending" | "active" | "rejected" | "blocked" };
 type Course = { id: string; name: string; category: string | null; level: string | null };
@@ -41,7 +41,7 @@ const copy = {
     join: "Rejoindre", request: "Demander à rejoindre", pending: "Demande en attente", joined: "Membre", blocked: "Accès bloqué",
     open: "Ouvrir", chat: "Conversation du groupe", messagePlaceholder: "Écris un message…", send: "Envoyer",
     noMessages: "Aucun message. Lance la conversation.", live: "Révision Live", startLive: "Démarrer une révision", joinLive: "Rejoindre la révision en direct",
-    noLive: "Aucune révision en cours.", members: "Membres et modération", requests: "Demandes à examiner", approve: "Accepter", reject: "Refuser",
+    noLive: "Aucune révision en cours.", deleting: "Suppression du groupe en cours.", deleteGroup: "Supprimer le groupe", retryDeletion: "Relancer le nettoyage", deleteConfirm: "Supprimer définitivement ce groupe et ses pièces jointes ?", deleted: "Groupe supprimé.", members: "Membres et modération", requests: "Demandes à examiner", approve: "Accepter", reject: "Refuser",
     activeMembers: "Membres actifs", transfer: "Transférer la propriété", transferButton: "Transférer", transferConfirm: "Confirmer le transfert de propriété ?",
     owner: "Propriétaire / modérateur", member: "Membre", privateLabel: "Groupe privé", publicLabel: "Groupe public",
     loading: "Chargement de NEXUS COMMUNITY…", signIn: "Connecte-toi pour accéder à NEXUS COMMUNITY.",
@@ -65,7 +65,7 @@ const copy = {
     join: "Join", request: "Request to join", pending: "Request pending", joined: "Member", blocked: "Access blocked",
     open: "Open", chat: "Group conversation", messagePlaceholder: "Write a message…", send: "Send",
     noMessages: "No messages yet. Start the conversation.", live: "Live revision", startLive: "Start a revision", joinLive: "Join live revision",
-    noLive: "No revision is running.", members: "Members and moderation", requests: "Requests to review", approve: "Approve", reject: "Reject",
+    noLive: "No revision is running.", deleting: "Group deletion in progress.", deleteGroup: "Delete group", retryDeletion: "Retry cleanup", deleteConfirm: "Permanently delete this group and its attachments?", deleted: "Group deleted.", members: "Members and moderation", requests: "Requests to review", approve: "Approve", reject: "Reject",
     activeMembers: "Active members", transfer: "Transfer ownership", transferButton: "Transfer", transferConfirm: "Confirm ownership transfer?",
     owner: "Owner / moderator", member: "Member", privateLabel: "Private group", publicLabel: "Public group",
     loading: "Loading NEXUS COMMUNITY…", signIn: "Sign in to access NEXUS COMMUNITY.",
@@ -89,7 +89,7 @@ const copy = {
     join: "Aderir", request: "Pedir para aderir", pending: "Pedido pendente", joined: "Membro", blocked: "Acesso bloqueado",
     open: "Abrir", chat: "Conversa do grupo", messagePlaceholder: "Escreve uma mensagem…", send: "Enviar",
     noMessages: "Ainda não há mensagens. Começa a conversa.", live: "Revisão Live", startLive: "Iniciar revisão", joinLive: "Entrar na revisão ao vivo",
-    noLive: "Não há nenhuma revisão em curso.", members: "Membros e moderação", requests: "Pedidos para analisar", approve: "Aceitar", reject: "Recusar",
+    noLive: "Não há nenhuma revisão em curso.", deleting: "A eliminação do grupo está em curso.", deleteGroup: "Eliminar grupo", retryDeletion: "Repetir limpeza", deleteConfirm: "Eliminar permanentemente este grupo e os seus anexos?", deleted: "Grupo eliminado.", members: "Membros e moderação", requests: "Pedidos para analisar", approve: "Aceitar", reject: "Recusar",
     activeMembers: "Membros ativos", transfer: "Transferir propriedade", transferButton: "Transferir", transferConfirm: "Confirmar a transferência de propriedade?",
     owner: "Proprietário / moderador", member: "Membro", privateLabel: "Grupo privado", publicLabel: "Grupo público",
     loading: "A carregar NEXUS COMMUNITY…", signIn: "Inicia sessão para aceder ao NEXUS COMMUNITY.",
@@ -113,7 +113,7 @@ const copy = {
     join: "Unirse", request: "Solicitar unirse", pending: "Solicitud pendiente", joined: "Miembro", blocked: "Acceso bloqueado",
     open: "Abrir", chat: "Conversación del grupo", messagePlaceholder: "Escribe un mensaje…", send: "Enviar",
     noMessages: "Todavía no hay mensajes. Inicia la conversación.", live: "Revisión Live", startLive: "Iniciar revisión", joinLive: "Unirse a la revisión en directo",
-    noLive: "No hay ninguna revisión en curso.", members: "Miembros y moderación", requests: "Solicitudes para revisar", approve: "Aceptar", reject: "Rechazar",
+    noLive: "No hay ninguna revisión en curso.", deleting: "La eliminación del grupo está en curso.", deleteGroup: "Eliminar grupo", retryDeletion: "Reintentar limpieza", deleteConfirm: "¿Eliminar permanentemente este grupo y sus archivos adjuntos?", deleted: "Grupo eliminado.", members: "Miembros y moderación", requests: "Solicitudes para revisar", approve: "Aceptar", reject: "Rechazar",
     activeMembers: "Miembros activos", transfer: "Transferir propiedad", transferButton: "Transferir", transferConfirm: "¿Confirmar la transferencia de propiedad?",
     owner: "Propietario / moderador", member: "Miembro", privateLabel: "Grupo privado", publicLabel: "Grupo público",
     loading: "Cargando NEXUS COMMUNITY…", signIn: "Inicia sesión para acceder a NEXUS COMMUNITY.",
@@ -135,7 +135,7 @@ function displayPerson(person?: { first_name: string | null; last_name: string |
 }
 
 export default function CommunityPage() {
-  const { session, loading: authLoading } = useAuth();
+  const { session, profile, loading: authLoading } = useAuth();
   const language = useLanguage();
   const t = copy[language];
   const userId = session?.user.id ?? null;
@@ -170,6 +170,7 @@ export default function CommunityPage() {
   const [liveSession, setLiveSession] = useState<LiveSessionInfo | null>(null);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [openingLive, setOpeningLive] = useState(false);
+  const [deletingGroup, setDeletingGroup] = useState(false);
   const [pendingMembers, setPendingMembers] = useState<RosterMember[]>([]);
   const [activeMembers, setActiveMembers] = useState<RosterMember[]>([]);
   const [newOwnerId, setNewOwnerId] = useState("");
@@ -180,7 +181,7 @@ export default function CommunityPage() {
   );
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
   const selectedMembership = selectedGroup ? membershipByGroup.get(selectedGroup.id) ?? null : null;
-  const isMember = selectedMembership?.status === "active";
+  const isMember = selectedGroup?.deletion_state === "active" && selectedMembership?.status === "active";
   const isModerator = isMember && selectedMembership?.role === "owner_moderator";
 
   const loadCommunity = useCallback(async () => {
@@ -188,7 +189,7 @@ export default function CommunityPage() {
     setError("");
     const [groupResult, membershipResult, preferenceResult, courseResult] = await Promise.all([
       supabase.from("community_groups")
-        .select("id,name,description,visibility,subject,education_level,course_id,owner_id,created_at")
+        .select("id,name,description,visibility,subject,education_level,course_id,owner_id,created_at,deletion_state")
         .order("created_at", { ascending: false }).limit(100),
       supabase.from("community_members")
         .select("group_id,user_id,role,status").eq("user_id", userId),
@@ -438,6 +439,21 @@ export default function CommunityPage() {
     setNotice(t.moderationDone);
   };
 
+  const deleteGroup = async () => {
+    if (!selectedGroup || deletingGroup || (selectedGroup.owner_id !== userId && profile?.role !== "admin")) return;
+    if (!window.confirm(t.deleteConfirm)) return;
+    setDeletingGroup(true); setError(""); setNotice("");
+    const { error: deleteError } = await supabase.functions.invoke("community-delete-group", {
+      body: { group_id: selectedGroup.id }
+    });
+    setDeletingGroup(false);
+    if (deleteError) { setError(deleteError.message); return; }
+    setNotice(t.deleted);
+    setLiveModalOpen(false);
+    setSelectedGroupId("");
+    await loadCommunity();
+  };
+
   const transferOwnership = async () => {
     if (!selectedGroup || !newOwnerId || !window.confirm(t.transferConfirm)) return;
     const { error: transferError } = await supabase.rpc("community_transfer_ownership", {
@@ -570,6 +586,11 @@ export default function CommunityPage() {
         <main className="community-main">
           {!selectedGroup ? (
             <section className="community-panel community-empty"><span>🌱</span><p>{t.noGroups}</p></section>
+          ) : selectedGroup.deletion_state === "deleting" ? (
+            <section className="community-panel community-empty">
+              <span>🧹</span><h2>{selectedGroup.name}</h2><p>{t.deleting}</p>
+              {(selectedGroup.owner_id === userId || profile?.role === "admin") && <button className="community-button primary" type="button" disabled={deletingGroup} onClick={() => void deleteGroup()}>{deletingGroup ? t.uploading : t.retryDeletion}</button>}
+            </section>
           ) : !isMember ? (
             <section className="community-panel community-empty">
               <span>🔒</span><h2>{selectedGroup.name}</h2>
@@ -593,6 +614,8 @@ export default function CommunityPage() {
                   {selectedGroup.course_id && <span className="community-course-tag">{t.course}: {courses.find((course) => course.id === selectedGroup.course_id)?.name ?? selectedGroup.course_id.slice(0, 8)}</span>}
                 </div>
                 <div className="community-live-actions">
+                  {(selectedGroup.owner_id === userId || profile?.role === "admin") && <button className="community-button secondary" type="button" disabled={deletingGroup} onClick={() => void deleteGroup()}>{deletingGroup ? t.uploading : t.deleteGroup}</button>}
+                  
                   {liveSession
                     ? <button className="community-button live" type="button" disabled={openingLive} onClick={() => void openLive(false)}>{t.joinLive}</button>
                     : isModerator
@@ -651,7 +674,7 @@ export default function CommunityPage() {
                       {member.role === "member" && <button className="community-small-button danger" type="button" onClick={() => void moderate(member.user_id, "remove")}>×</button>}
                     </div>
                   ))}
-                  {selectedMembership?.role === "owner_moderator" && (
+                  {(selectedGroup.owner_id === userId || profile?.role === "admin") && (
                     <div className="community-transfer">
                       <label>{t.transfer}
                         <select value={newOwnerId} onChange={(event) => setNewOwnerId(event.target.value)}>
