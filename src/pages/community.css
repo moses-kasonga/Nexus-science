@@ -1045,6 +1045,8 @@
 }
 
 
+.community-message-menu-backdrop { display: none; }
+
 /* NEXUS mobile conversation finish: the chat owns the full available viewport. */
 .community-mobile-preferences-close { display: none; }
 .community-preferences-backdrop { display: none; }
@@ -1176,6 +1178,9 @@
     padding: 4px 2px 10px;
   }
   .community-page.mobile-chat-open .community-message {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
     box-sizing: border-box;
     min-width: 0;
     max-width: 88%;
