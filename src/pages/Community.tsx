@@ -43,6 +43,19 @@ function isCommunityAudioMime(mimeType?: string | null) {
   return Boolean(mimeType && Object.prototype.hasOwnProperty.call(COMMUNITY_AUDIO_EXTENSIONS, mimeType));
 }
 
+function isCommunityImageMime(mimeType?: string | null) {
+  return mimeType === "image/jpeg" || mimeType === "image/png" || mimeType === "image/webp";
+}
+
+function isCommunityPdfMime(mimeType?: string | null) {
+  return mimeType === "application/pdf";
+}
+
+function formatAttachmentSize(bytes: number) {
+  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + " Ko";
+  return (bytes / (1024 * 1024)).toFixed(1) + " Mo";
+}
+
 function formatAudioDuration(milliseconds: number) {
   const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
   const minutes = Math.floor(totalSeconds / 60);
@@ -80,7 +93,7 @@ const copy = {
     noGroups: "Choisis un groupe pour voir ses échanges.", profileSaved: "Configure ton niveau et tes deux matières pour commencer.",
     sessionError: "Impossible d'ouvrir la Révision Live.", pendingCount: "en attente", allSubjects: "Toutes les matières",
     titleLive: "Révision", livePhase: "Phase 1 · Questions et réponses en temps réel · Sans audio ni vidéo",
-    attachmentComing: "Images, PDF et vocaux · 10 Mo maximum", voiceRecordLabel: "Enregistrer un vocal", voiceStopLabel: "Arrêter et envoyer", voiceStarting: "Activation du microphone…", voiceRecording: "Enregistrement vocal", voiceHoldHint: "Relâche pour envoyer · maximum 3 min", voiceTapHint: "Appuie pour arrêter et envoyer", voiceSending: "Envoi du vocal…", voiceMessage: "Message vocal", voicePermissionError: "Autorise l’accès au microphone pour enregistrer.", voiceUnsupported: "Ce navigateur ne prend pas en charge l’enregistrement audio.", voiceTooLarge: "Vocal trop volumineux (10 Mo maximum).", voiceTooShort: "Le vocal est trop court.", attach: "Joindre", uploading: "Envoi…", retryUpload: "Finaliser l’envoi",
+    attachmentComing: "Images, PDF et vocaux · 10 Mo maximum", voiceRecordLabel: "Enregistrer un vocal", voiceStopLabel: "Arrêter et envoyer", voiceStarting: "Activation du microphone…", voiceRecording: "Enregistrement vocal", voiceHoldHint: "Relâche pour envoyer · maximum 3 min", voiceTapHint: "Appuie pour arrêter et envoyer", voiceSending: "Envoi du vocal…", voiceMessage: "Message vocal", voicePermissionError: "Autorise l’accès au microphone pour enregistrer.", voiceUnsupported: "Ce navigateur ne prend pas en charge l’enregistrement audio.", voiceTooLarge: "Vocal trop volumineux (10 Mo maximum).", voiceTooShort: "Le vocal est trop court.", attach: "Joindre", uploading: "Envoi…", retryUpload: "Finaliser l’envoi", imageAttachment: "Image", pdfAttachment: "Document PDF", fileAttachment: "Fichier", openAttachment: "Ouvrir",
     messageActions: "Actions du message", editMessage: "Modifier", deleteForMe: "Supprimer pour moi", deleteForEveryone: "Supprimer pour tout le monde", cancel: "Annuler", saveEdit: "Enregistrer", editedTag: "modifié", deletedMessage: "Ce message a été supprimé.", confirmDeleteMessage: "Supprimer ce message pour tout le monde ?", messageEdited: "Message modifié pour tous.", messageDeletedForMe: "Message supprimé de ta discussion.", messageDeletedForEveryone: "Message supprimé pour tout le monde.", deletedAttachmentCleanupPending: "Message supprimé pour tous. Le fichier privé est inaccessible, mais son nettoyage doit être réessayé.", sentStatus: "Envoyé", readByMembers: "Lu par {count}", readByTitle: "Vu par", readByEmpty: "Personne n’a encore lu ce message.", loadingReaders: "Chargement des lecteurs…", closeReaders: "Fermer", readAt: "Lu le"
   },
   en: {
@@ -105,7 +118,7 @@ const copy = {
     noGroups: "Choose a group to view its conversations.", profileSaved: "Set your level and two subjects to get started.",
     sessionError: "Unable to open Live revision.", pendingCount: "pending", allSubjects: "All subjects",
     titleLive: "Revision", livePhase: "Phase 1 · Real-time questions and answers · No audio or video",
-    attachmentComing: "Images, PDF and voice notes · 10 MB maximum", voiceRecordLabel: "Record a voice message", voiceStopLabel: "Stop and send", voiceStarting: "Starting microphone…", voiceRecording: "Recording voice message", voiceHoldHint: "Release to send · 3 min maximum", voiceTapHint: "Tap to stop and send", voiceSending: "Sending voice message…", voiceMessage: "Voice message", voicePermissionError: "Allow microphone access to record.", voiceUnsupported: "This browser does not support audio recording.", voiceTooLarge: "Voice message is too large (10 MB maximum).", voiceTooShort: "The voice message is too short.", attach: "Attach", uploading: "Uploading…", retryUpload: "Finalize upload",
+    attachmentComing: "Images, PDF and voice notes · 10 MB maximum", voiceRecordLabel: "Record a voice message", voiceStopLabel: "Stop and send", voiceStarting: "Starting microphone…", voiceRecording: "Recording voice message", voiceHoldHint: "Release to send · 3 min maximum", voiceTapHint: "Tap to stop and send", voiceSending: "Sending voice message…", voiceMessage: "Voice message", voicePermissionError: "Allow microphone access to record.", voiceUnsupported: "This browser does not support audio recording.", voiceTooLarge: "Voice message is too large (10 MB maximum).", voiceTooShort: "The voice message is too short.", attach: "Attach", uploading: "Uploading…", retryUpload: "Finalize upload", imageAttachment: "Image", pdfAttachment: "PDF document", fileAttachment: "File", openAttachment: "Open",
     messageActions: "Message actions", editMessage: "Edit", deleteForMe: "Delete for me", deleteForEveryone: "Delete for everyone", cancel: "Cancel", saveEdit: "Save", editedTag: "edited", deletedMessage: "This message was deleted.", confirmDeleteMessage: "Delete this message for everyone?", messageEdited: "Message updated for everyone.", messageDeletedForMe: "Message removed from your chat.", messageDeletedForEveryone: "Message deleted for everyone.", deletedAttachmentCleanupPending: "Message deleted for everyone. The private file is inaccessible, but its cleanup must be retried.", sentStatus: "Sent", readByMembers: "Read by {count}", readByTitle: "Seen by", readByEmpty: "No one has read this message yet.", loadingReaders: "Loading readers…", closeReaders: "Close", readAt: "Read at"
   },
   pt: {
@@ -130,7 +143,7 @@ const copy = {
     noGroups: "Escolhe um grupo para ver as conversas.", profileSaved: "Define o teu nível e duas disciplinas para começar.",
     sessionError: "Não foi possível abrir a Revisão Live.", pendingCount: "pendentes", allSubjects: "Todas as disciplinas",
     titleLive: "Revisão", livePhase: "Fase 1 · Perguntas e respostas em tempo real · Sem áudio ou vídeo",
-    attachmentComing: "Imagens, PDF e mensagens de voz · máximo de 10 MB", voiceRecordLabel: "Gravar mensagem de voz", voiceStopLabel: "Parar e enviar", voiceStarting: "A iniciar o microfone…", voiceRecording: "A gravar mensagem de voz", voiceHoldHint: "Solta para enviar · máximo 3 min", voiceTapHint: "Toca para parar e enviar", voiceSending: "A enviar mensagem de voz…", voiceMessage: "Mensagem de voz", voicePermissionError: "Permite o acesso ao microfone para gravar.", voiceUnsupported: "Este navegador não suporta gravação de áudio.", voiceTooLarge: "Mensagem de voz demasiado grande (máximo 10 MB).", voiceTooShort: "A mensagem de voz é demasiado curta.", attach: "Anexar", uploading: "A enviar…", retryUpload: "Finalizar envio",
+    attachmentComing: "Imagens, PDF e mensagens de voz · máximo de 10 MB", voiceRecordLabel: "Gravar mensagem de voz", voiceStopLabel: "Parar e enviar", voiceStarting: "A iniciar o microfone…", voiceRecording: "A gravar mensagem de voz", voiceHoldHint: "Solta para enviar · máximo 3 min", voiceTapHint: "Toca para parar e enviar", voiceSending: "A enviar mensagem de voz…", voiceMessage: "Mensagem de voz", voicePermissionError: "Permite o acesso ao microfone para gravar.", voiceUnsupported: "Este navegador não suporta gravação de áudio.", voiceTooLarge: "Mensagem de voz demasiado grande (máximo 10 MB).", voiceTooShort: "A mensagem de voz é demasiado curta.", attach: "Anexar", uploading: "A enviar…", retryUpload: "Finalizar envio", imageAttachment: "Imagem", pdfAttachment: "Documento PDF", fileAttachment: "Ficheiro", openAttachment: "Abrir",
     messageActions: "Ações da mensagem", editMessage: "Editar", deleteForMe: "Eliminar para mim", deleteForEveryone: "Eliminar para todos", cancel: "Cancelar", saveEdit: "Guardar", editedTag: "editada", deletedMessage: "Esta mensagem foi eliminada.", confirmDeleteMessage: "Eliminar esta mensagem para todos?", messageEdited: "Mensagem atualizada para todos.", messageDeletedForMe: "Mensagem removida da tua conversa.", messageDeletedForEveryone: "Mensagem eliminada para todos.", deletedAttachmentCleanupPending: "Mensagem eliminada para todos. O ficheiro privado está inacessível, mas a limpeza deve ser repetida.", sentStatus: "Enviada", readByMembers: "Lida por {count}", readByTitle: "Visto por", readByEmpty: "Ainda ninguém leu esta mensagem.", loadingReaders: "A carregar leitores…", closeReaders: "Fechar", readAt: "Lida em"
   },
   es: {
@@ -155,7 +168,7 @@ const copy = {
     noGroups: "Elige un grupo para ver sus conversaciones.", profileSaved: "Configura tu nivel y dos materias para empezar.",
     sessionError: "No se pudo abrir la Revisión Live.", pendingCount: "pendientes", allSubjects: "Todas las materias",
     titleLive: "Revisión", livePhase: "Fase 1 · Preguntas y respuestas en tiempo real · Sin audio ni vídeo",
-    attachmentComing: "Imágenes, PDF y mensajes de voz · máximo de 10 MB", voiceRecordLabel: "Grabar un mensaje de voz", voiceStopLabel: "Detener y enviar", voiceStarting: "Activando el micrófono…", voiceRecording: "Grabando mensaje de voz", voiceHoldHint: "Suelta para enviar · máximo 3 min", voiceTapHint: "Toca para detener y enviar", voiceSending: "Enviando mensaje de voz…", voiceMessage: "Mensaje de voz", voicePermissionError: "Permite el acceso al micrófono para grabar.", voiceUnsupported: "Este navegador no admite la grabación de audio.", voiceTooLarge: "El mensaje de voz es demasiado grande (máximo 10 MB).", voiceTooShort: "El mensaje de voz es demasiado corto.", attach: "Adjuntar", uploading: "Subiendo…", retryUpload: "Finalizar envío",
+    attachmentComing: "Imágenes, PDF y mensajes de voz · máximo de 10 MB", voiceRecordLabel: "Grabar un mensaje de voz", voiceStopLabel: "Detener y enviar", voiceStarting: "Activando el micrófono…", voiceRecording: "Grabando mensaje de voz", voiceHoldHint: "Suelta para enviar · máximo 3 min", voiceTapHint: "Toca para detener y enviar", voiceSending: "Enviando mensaje de voz…", voiceMessage: "Mensaje de voz", voicePermissionError: "Permite el acceso al micrófono para grabar.", voiceUnsupported: "Este navegador no admite la grabación de audio.", voiceTooLarge: "El mensaje de voz es demasiado grande (máximo 10 MB).", voiceTooShort: "El mensaje de voz es demasiado corto.", attach: "Adjuntar", uploading: "Subiendo…", retryUpload: "Finalizar envío", imageAttachment: "Imagen", pdfAttachment: "Documento PDF", fileAttachment: "Archivo", openAttachment: "Abrir",
     messageActions: "Acciones del mensaje", editMessage: "Editar", deleteForMe: "Eliminar para mí", deleteForEveryone: "Eliminar para todos", cancel: "Cancelar", saveEdit: "Guardar", editedTag: "editado", deletedMessage: "Este mensaje fue eliminado.", confirmDeleteMessage: "¿Eliminar este mensaje para todos?", messageEdited: "Mensaje actualizado para todos.", messageDeletedForMe: "Mensaje eliminado de tu conversación.", messageDeletedForEveryone: "Mensaje eliminado para todos.", deletedAttachmentCleanupPending: "Mensaje eliminado para todos. El archivo privado no es accesible, pero su limpieza debe reintentarse.", sentStatus: "Enviado", readByMembers: "Leído por {count}", readByTitle: "Visto por", readByEmpty: "Nadie ha leído este mensaje todavía.", loadingReaders: "Cargando lectores…", closeReaders: "Cerrar", readAt: "Leído el"
   }
 } as const;
@@ -328,6 +341,94 @@ function CommunityAudioPlayer({ storagePath, label, unavailableLabel }: { storag
           ? <audio controls preload="metadata" src={signedUrl} />
           : <span className="community-audio-unavailable">{unavailableLabel}</span>}
     </div>
+  );
+}
+
+type CommunityAttachment = {
+  original_filename: string;
+  storage_path: string;
+  mime_type: string;
+  byte_size: number;
+};
+
+function CommunityAttachmentPreview({
+  attachment,
+  imageLabel,
+  pdfLabel,
+  fileLabel,
+  openLabel,
+  onOpen
+}: {
+  attachment: CommunityAttachment;
+  imageLabel: string;
+  pdfLabel: string;
+  fileLabel: string;
+  openLabel: string;
+  onOpen: () => void;
+}) {
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(isCommunityImageMime(attachment.mime_type));
+  const isImage = isCommunityImageMime(attachment.mime_type);
+  const isPdf = isCommunityPdfMime(attachment.mime_type);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isImage) {
+      setPreviewUrl("");
+      setPreviewLoading(false);
+      return () => { cancelled = true; };
+    }
+
+    const loadPreview = async () => {
+      try {
+        const { data, error } = await supabase.storage
+          .from("community-attachments")
+          .createSignedUrl(attachment.storage_path, 15 * 60);
+        if (error) throw error;
+        if (!data?.signedUrl) throw new Error("Image preview unavailable");
+        if (!cancelled) setPreviewUrl(data.signedUrl);
+      } catch {
+        if (!cancelled) setPreviewUrl("");
+      } finally {
+        if (!cancelled) setPreviewLoading(false);
+      }
+    };
+
+    void loadPreview();
+    return () => { cancelled = true; };
+  }, [attachment.storage_path, isImage]);
+
+  const typeLabel = isImage ? imageLabel : isPdf ? pdfLabel : fileLabel;
+
+  return (
+    <button
+      className={`community-attachment-card ${isImage ? "is-image" : "is-document"}`}
+      type="button"
+      onClick={onOpen}
+      aria-label={openLabel + ": " + attachment.original_filename}
+    >
+      {isImage ? (
+        <span className="community-attachment-image-wrap">
+          {previewUrl ? (
+            <img src={previewUrl} alt={attachment.original_filename} loading="lazy" />
+          ) : (
+            <span className="community-attachment-image-placeholder">
+              {previewLoading ? "…" : "IMG"}
+            </span>
+          )}
+        </span>
+      ) : (
+        <span className={`community-attachment-file-icon ${isPdf ? "is-pdf" : ""}`}>
+          {isPdf ? "PDF" : "FILE"}
+        </span>
+      )}
+      <span className="community-attachment-meta">
+        <span className="community-attachment-type">{typeLabel}</span>
+        <strong title={attachment.original_filename}>{attachment.original_filename}</strong>
+        <small>{formatAttachmentSize(attachment.byte_size)}</small>
+      </span>
+      <span className="community-attachment-open">{openLabel} ↗</span>
+    </button>
   );
 }
 
@@ -1706,9 +1807,14 @@ export default function CommunityPage() {
                           unavailableLabel={language === "fr" ? "Audio indisponible" : language === "pt" ? "Áudio indisponível" : language === "es" ? "Audio no disponible" : "Audio unavailable"}
                         />
                       ) : message.type === "attachment" && message.community_message_attachments?.[0] ? (
-                        <button className="community-attachment-link" type="button" onClick={() => void openAttachment(message.community_message_attachments![0].storage_path)}>
-                          📎 {message.community_message_attachments[0].original_filename}
-                        </button>
+                        <CommunityAttachmentPreview
+                          attachment={message.community_message_attachments[0]}
+                          imageLabel={t.imageAttachment}
+                          pdfLabel={t.pdfAttachment}
+                          fileLabel={t.fileAttachment}
+                          openLabel={t.openAttachment}
+                          onOpen={() => void openAttachment(message.community_message_attachments![0].storage_path)}
+                        />
                       ) : <p>{message.content}</p>}
                       {message.edited_at && !message.deleted_at && <small className="community-message-edited">{t.editedTag}</small>}
                       <time>{new Date(message.created_at).toLocaleTimeString(language === "fr" ? "fr-FR" : language === "pt" ? "pt-PT" : language === "es" ? "es-ES" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</time>
