@@ -278,7 +278,7 @@ export default function Account() {
           <section className="avatar-crop-dialog" role="dialog" aria-modal="true" aria-labelledby="avatar-crop-title">
             <div className="avatar-crop-heading">
               <h2 id="avatar-crop-title">{t.avatarCropTitle}</h2>
-              <button className="btn" type="button" disabled={avatarBusy} onClick={closeCrop}>{t.cancel}</button>
+              <button className="btn" type="button" disabled={avatarBusy} onClick={closeCrop}>{t.avatarCropCancel}</button>
             </div>
             <p>{t.avatarCropDescription}</p>
             <div className="avatar-crop-preview">
