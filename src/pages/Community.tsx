@@ -252,7 +252,7 @@ export default function CommunityPage() {
     if (!userId) { setMessages([]); return; }
     try {
       const { data, error: messageError } = await supabase.from("community_messages")
-        .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,profiles!community_messages_user_id_fkey(first_name,last_name),community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
+        .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,profiles!community_members_user_id_fkey(first_name,last_name),community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
         .eq("group_id", groupId).is("session_id", null)
         .order("created_at", { ascending: true }).limit(100);
       if (messageError) throw messageError;
@@ -285,10 +285,10 @@ export default function CommunityPage() {
   const loadRoster = useCallback(async (groupId: string) => {
     const [pendingResult, activeResult] = await Promise.all([
       supabase.from("community_members")
-        .select("user_id,role,status,created_at,profiles!community_messages_user_id_fkey(first_name,last_name)")
+        .select("user_id,role,status,created_at,profiles!community_members_user_id_fkey(first_name,last_name)")
         .eq("group_id", groupId).eq("status", "pending").order("created_at"),
       supabase.from("community_members")
-        .select("user_id,role,status,created_at,profiles!community_messages_user_id_fkey(first_name,last_name)")
+        .select("user_id,role,status,created_at,profiles!community_members_user_id_fkey(first_name,last_name)")
         .eq("group_id", groupId).eq("status", "active").order("created_at")
     ]);
     if (pendingResult.error) setError(pendingResult.error.message);
@@ -350,7 +350,7 @@ export default function CommunityPage() {
         const row = payload.new as { id?: string } | null;
         if (!row?.id || !userId) return;
         const { data, error: refreshedError } = await supabase.from("community_messages")
-          .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,profiles!community_messages_user_id_fkey(first_name,last_name),community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
+          .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,profiles!community_members_user_id_fkey(first_name,last_name),community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
           .eq("id", row.id).maybeSingle();
         if (refreshedError) { setError(refreshedError.message); return; }
         if (!data || data.session_id) return;
