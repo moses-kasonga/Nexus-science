@@ -1156,23 +1156,19 @@ export default function CommunityPage() {
     if (!selectedGroup || !isMember || !userId || isRecordingRef.current || startingAudio) return;
 
     const startToken = ++audioStartTokenRef.current;
-    setStartingAudio(true);
-    setError("");
-    audioDiscardRef.current = false;
-
     let stream: MediaStream | null = null;
     try {
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
         throw new Error(t.voiceUnsupported);
       }
 
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        }
-      });
+      // Request permission immediately inside the user's mic-button gesture.
+      // Do this before React state updates so Android/Chrome can show its native prompt.
+      const permissionRequest = navigator.mediaDevices.getUserMedia({ audio: true });
+      setStartingAudio(true);
+      setError("");
+      audioDiscardRef.current = false;
+      stream = await permissionRequest;
 
       if (startToken !== audioStartTokenRef.current) {
         stream.getTracks().forEach((track) => track.stop());
