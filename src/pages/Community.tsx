@@ -63,6 +63,15 @@ function formatAudioDuration(milliseconds: number) {
   return minutes + ":" + String(seconds).padStart(2, "0");
 }
 type CommunityMessageCursor = Pick<CommunityMessage, "created_at" | "id">;
+type CommunitySharedFile = {
+  id: string;
+  messageId: string;
+  createdAt: string;
+  original_filename: string;
+  storage_path: string;
+  mime_type: string;
+  byte_size: number;
+};
 type CommunityMessageRead = { message_id: string; user_id: string };
 type CommunityMessageReadDetail = {
   user_id: string;
@@ -556,6 +565,8 @@ export default function CommunityPage() {
   const [mobileSearch, setMobileSearch] = useState("");
   const [mobileGroupFilter, setMobileGroupFilter] = useState<"all" | "public" | "private" | "joined">("all");
   const [activeGroupTab, setActiveGroupTab] = useState<"discussion" | "files" | "members">("discussion");
+  const [groupFiles, setGroupFiles] = useState<CommunitySharedFile[]>([]);
+  const [groupFilesLoading, setGroupFilesLoading] = useState(false);
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
   const [composerToast, setComposerToast] = useState("");
   const imageAttachmentInputRef = useRef<HTMLInputElement | null>(null);
@@ -566,14 +577,66 @@ export default function CommunityPage() {
     [memberships],
   );
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
-  const groupAttachments = useMemo(
-    () => messages.flatMap((message) => message.type === "attachment" && message.community_message_attachments?.[0]
-      && !isCommunityAudioMime(message.community_message_attachments[0].mime_type)
-      ? [{ ...message.community_message_attachments[0], messageId: message.id, createdAt: message.created_at }]
-      : []),
-    [messages],
-  );
+  const groupAttachments = groupFiles;
   useEffect(() => { setActiveGroupTab("discussion"); }, [selectedGroupId]);
+  useEffect(() => {
+    let cancelled = false;
+    const loadAllGroupFiles = async () => {
+      if (!selectedGroupId || !userId) {
+        setGroupFiles([]);
+        return;
+      }
+      setGroupFilesLoading(true);
+      try {
+        const collected: CommunitySharedFile[] = [];
+        const pageSize = 500;
+        for (let offset = 0; ; offset += pageSize) {
+          const { data, error: filesError } = await supabase
+            .from("community_messages")
+            .select("id,created_at,community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
+            .eq("group_id", selectedGroupId)
+            .is("session_id", null)
+            .eq("type", "attachment")
+            .is("deleted_at", null)
+            .order("created_at", { ascending: false })
+            .range(offset, offset + pageSize - 1);
+          if (filesError) throw filesError;
+          const rows = (data ?? []) as unknown as Array<{
+            id: string;
+            created_at: string;
+            community_message_attachments?: CommunitySharedFile[] | null;
+          }>;
+          const messageIds = rows.map((row) => row.id);
+          let hiddenIds = new Set<string>();
+          if (messageIds.length) {
+            const { data: hiddenRows, error: hiddenError } = await supabase
+              .from("community_message_user_hides")
+              .select("message_id")
+              .eq("user_id", userId)
+              .in("message_id", messageIds);
+            if (hiddenError) throw hiddenError;
+            hiddenIds = new Set((hiddenRows ?? []).map((row) => String(row.message_id)));
+          }
+          for (const row of rows) {
+            if (hiddenIds.has(row.id)) continue;
+            for (const attachment of row.community_message_attachments ?? []) {
+              if (isCommunityImageMime(attachment.mime_type) || isCommunityPdfMime(attachment.mime_type)) {
+                collected.push({ ...attachment, messageId: row.id, createdAt: row.created_at });
+              }
+            }
+          }
+          if (rows.length < pageSize) break;
+        }
+        if (!cancelled) setGroupFiles(collected);
+      } catch (cause) {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : t.error);
+      } finally {
+        if (!cancelled) setGroupFilesLoading(false);
+      }
+    };
+    void loadAllGroupFiles();
+    return () => { cancelled = true; };
+  }, [selectedGroupId, userId, t.error]);
   useEffect(() => {
     if (!composerToast) return;
     const timer = window.setTimeout(() => setComposerToast(""), 3200);
@@ -1986,7 +2049,7 @@ export default function CommunityPage() {
               ) : activeGroupTab === "files" ? (
                 <section className="community-panel community-tab-panel">
                   <div className="community-section-heading"><h2>{language === "fr" ? "Fichiers partagés" : "Shared files"}</h2><span className="community-count">{groupAttachments.length}</span></div>
-                  {groupAttachments.length === 0 ? <p className="community-muted">{language === "fr" ? "Aucun fichier partagé." : "No shared files yet."}</p> : (
+                  {groupFilesLoading ? <p className="community-muted">{t.loading}</p> : groupAttachments.length === 0 ? <p className="community-muted">{language === "fr" ? "Aucun fichier partagé." : "No shared files yet."}</p> : (
                     <div className="community-files-grid">
                       {groupAttachments.map((attachment) => (
                         <div key={attachment.id} className="community-file-entry">
