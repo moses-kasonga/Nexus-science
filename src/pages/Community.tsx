@@ -1120,20 +1120,41 @@ export default function CommunityPage() {
   const createGroup = async (event: FormEvent) => {
     event.preventDefault();
     if (!userId || groupName.trim().length < 3) return;
-    setCreatingGroup(true); setError(""); setNotice("");
-    const { data, error: createError } = await supabase.from("community_groups").insert({
-      name: groupName.trim(), description: groupDescription.trim(),
-      visibility: groupVisibility, subject: groupSubject,
-      education_level: groupLevel || null, course_id: courseId || null,
-      owner_id: userId, created_by: userId
-    }).select("id").single();
-    setCreatingGroup(false);
-    if (createError) { setError(createError.message); return; }
-    setGroupName(""); setGroupDescription(""); setCourseId(""); setGroupLevel("");
-    setShowCreateGroup(false);
-    await loadCommunity();
-    if (data?.id) setSelectedGroupId(data.id);
-    setNotice(t.groupCreated);
+    setCreatingGroup(true);
+    setError("");
+    setNotice("");
+    try {
+      const { data, error: createError } = await supabase
+        .from("community_groups")
+        .insert({
+          name: groupName.trim(),
+          description: groupDescription.trim(),
+          visibility: groupVisibility,
+          subject: groupSubject,
+          education_level: groupLevel || null,
+          course_id: courseId || null,
+          owner_id: userId,
+          created_by: userId,
+        })
+        .select("id")
+        .maybeSingle();
+
+      if (createError) throw createError;
+      if (!data?.id) throw new Error("Group creation returned no identifier.");
+
+      setGroupName("");
+      setGroupDescription("");
+      setCourseId("");
+      setGroupLevel("");
+      setShowCreateGroup(false);
+      await loadCommunity();
+      setSelectedGroupId(data.id);
+      setNotice(t.groupCreated);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setCreatingGroup(false);
+    }
   };
 
   const joinGroup = async (group: CommunityGroup) => {
