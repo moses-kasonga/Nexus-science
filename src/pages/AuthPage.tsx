@@ -51,6 +51,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
   const isRegister = mode === "register";
   const isReset = mode === "reset";
   const [recoveryMode, setRecoveryMode] = useState(() => window.location.hash.includes("type=recovery"));
+  const [recoveryOtpSent, setRecoveryOtpSent] = useState(false);
   const turnstileSiteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() ?? "";
   const captchaFlowEnabled = Boolean(turnstileSiteKey) && (!isReset || !recoveryMode);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
@@ -107,6 +108,24 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         setError(t.captchaRequired);
         return;
       }
+      if (isReset && recoveryOtpSent && !recoveryMode) {
+        const token = String(form.get("otp") ?? "").trim();
+        if (!/^\d{6}$/.test(token)) {
+          setError(t.otpInvalid);
+          return;
+        }
+        const { error: failure } = await supabase.auth.verifyOtp({ email, token, type: "recovery" });
+        if (failure) {
+          console.error("[NEXUS auth:password-recovery-otp]", { name: failure.name, code: failure.code, status: failure.status, message: failure.message });
+          setDiagnostic(diagnosticDetails(failure, t));
+          setError(t.otpInvalid);
+          return;
+        }
+        setRecoveryOtpSent(false);
+        setRecoveryMode(true);
+        setNotice(t.otpVerified);
+        return;
+      }
       if (isReset && recoveryMode) {
         if (!passwordIsValid) { setError(t.passwordPolicy); return; }
         if (password !== confirmation) { setError(t.mismatch); return; }
@@ -132,7 +151,8 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           setError(friendlyError(failure.message, failure.code, failure.status, "reset", t));
           return;
         }
-        setNotice(t.resetSent);
+        setRecoveryOtpSent(true);
+        setNotice(t.otpSent);
         return;
       }
       if (isRegister) {
@@ -234,6 +254,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
             </div>
           )}
           {(!isReset || !recoveryMode) && <label>{t.email}<input name="email" type="email" autoComplete="email" required placeholder={t.emailPh} /></label>}
+          {isReset && recoveryOtpSent && !recoveryMode && <label>{t.otpCode}<input name="otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required placeholder="123456" /></label>}
           {(!isReset || recoveryMode) && (
             <>
               <label>{isReset ? t.newPassword : t.password}
@@ -265,7 +286,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           {error && <p className="notice error" role="alert">{error}</p>}
           {diagnostic && <p className="muted auth-diagnostic" role="status">{t.diagnostic} : {diagnostic}</p>}
           {notice && <p className="notice ok" role="status">{notice}</p>}
-          <button className="btn primary auth-submit" type="submit" disabled={busy}>{busy ? t.wait : isReset ? recoveryMode ? t.saveNew : t.sendLink : isRegister ? t.create : t.login}</button>
+          <button className="btn primary auth-submit" type="submit" disabled={busy}>{busy ? t.wait : isReset ? recoveryMode ? t.saveNew : recoveryOtpSent ? t.verifyCode : t.sendCode : isRegister ? t.create : t.login}</button>
         </form>
         <div className="auth-links">
           {isRegister && <p>{t.haveAccount} <Link to={"/connexion" + retourQuery}>{t.signIn}</Link></p>}
