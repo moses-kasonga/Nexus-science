@@ -4,17 +4,19 @@ import { useAuth } from "../../lib/auth";
 import { dateLocale, useLanguage, useT } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
 import { Feedback, dateTimeLabel, errorText } from "../admin/shared";
+import { fetchScientificTaxonomy, localizedDisciplineName, localizedSubdisciplineName, type ScientificDiscipline, type ScientificSubdiscipline } from "../../lib/scientificTaxonomy";
 import TeacherAssessments from "./TeacherAssessments";
 import LessonResourcesEditor from "./LessonResourcesEditor";
 import TeacherLessonPreview from "./TeacherLessonPreview";
 
 type LessonRow = { id: string; title: string; content: string | null; order_index: number; published: boolean };
-type CourseInfo = { name: string; category: string; subcategory: string | null; level: string | null; course_type: string; duration_minutes: number | null; published: boolean };
+type CourseInfo = { name: string; category: string; subcategory: string | null; discipline_slug: string | null; subdiscipline_slug: string | null; level: string | null; course_type: string; duration_minutes: number | null; published: boolean };
 type Student = { id: string; name: string; email: string; status: string; since: string };
 
 export default function TeacherCourse() {
   const { id = "" } = useParams();
-  const locale = dateLocale[useLanguage()];
+  const language = useLanguage();
+  const locale = dateLocale[language];
   const t = useT({
     fr: { back:"← Mes formations", loading:"Chargement…", loadingCourse:"Chargement de la formation…", missing:"Formation introuvable", noAccess:"Cette formation n'existe pas ou ne vous est pas attribuée.", lessons:"Leçons", noLessons:"Aucune leçon pour l'instant.", published:"Publiée", draft:"Brouillon", up:"Monter", down:"Descendre", edit:"Modifier", addLesson:"Ajouter une leçon", newLesson:"Nouvelle leçon", editLesson:"Modifier la leçon", title:"Titre", content:"Contenu", publish:"Publier cette leçon (visible par les élèves)", saving:"Enregistrement…", save:"Enregistrer", cancel:"Annuler", students:"Élèves inscrits", noStudents:"Aucun élève inscrit à cette formation pour le moment.", active:"Actif", removed:"Accès retiré", student:"Élève", required:"Le titre de la leçon est obligatoire.", saved:"Leçon enregistrée.", enrolled:"inscrit le" },
     en: { back:"← My courses", loading:"Loading…", loadingCourse:"Loading course…", missing:"Course not found", noAccess:"This course does not exist or has not been assigned to you.", lessons:"Lessons", noLessons:"No lessons yet.", published:"Published", draft:"Draft", up:"Move up", down:"Move down", edit:"Edit", addLesson:"Add a lesson", newLesson:"New lesson", editLesson:"Edit lesson", title:"Title", content:"Content", publish:"Publish this lesson (visible to students)", saving:"Saving…", save:"Save", cancel:"Cancel", students:"Enrolled students", noStudents:"No students are enrolled in this course yet.", active:"Active", removed:"Access revoked", student:"Student", required:"The lesson title is required.", saved:"Lesson saved.", enrolled:"enrolled on" },
@@ -26,6 +28,10 @@ export default function TeacherCourse() {
   const isTeacher = profile?.role === "teacher";
   const [courseName, setCourseName] = useState<string | null | undefined>(undefined);
   const [courseInfo, setCourseInfo] = useState<CourseInfo | null>(null);
+  const [disciplines, setDisciplines] = useState<ScientificDiscipline[]>([]);
+  const [subdisciplines, setSubdisciplines] = useState<ScientificSubdiscipline[]>([]);
+  const [disciplineSlug, setDisciplineSlug] = useState("");
+  const [subdisciplineSlug, setSubdisciplineSlug] = useState("");
   const [lessons, setLessons] = useState<LessonRow[] | null>(null);
   const [students, setStudents] = useState<Student[] | null>(null);
   const [editing, setEditing] = useState<LessonRow | "new" | null>(null);
@@ -42,16 +48,25 @@ export default function TeacherCourse() {
       const { data: link, error: linkError } = await supabase.from("course_teachers").select("course_id").eq("course_id", id).eq("teacher_id", userId).maybeSingle();
       if (linkError) throw linkError;
       if (!link) { setCourseName(null); return; }
-      const [course, lessonRows, enrollRows] = await Promise.all([
-        supabase.from("courses").select("name, category, subcategory, level, course_type, duration_minutes, published").eq("id", id).maybeSingle(),
+      const [course, lessonRows, enrollRows, taxonomy] = await Promise.all([
+        supabase.from("courses").select("name, category, subcategory, discipline_slug, subdiscipline_slug, level, course_type, duration_minutes, published").eq("id", id).maybeSingle(),
         supabase.from("lessons").select("id, title, content, order_index, published").eq("course_id", id).order("order_index"),
         supabase.from("enrollments").select("student_id, status, created_at").eq("course_id", id).order("created_at"),
+        fetchScientificTaxonomy(),
       ]);
       if (course.error) throw course.error;
       if (lessonRows.error) throw lessonRows.error;
       if (enrollRows.error) throw enrollRows.error;
       setCourseName(course.data?.name ?? null);
-      setCourseInfo(course.data as CourseInfo | null);
+      const loadedCourse = course.data as CourseInfo | null;
+      setCourseInfo(loadedCourse);
+      setDisciplines(taxonomy.disciplines);
+      setSubdisciplines(taxonomy.subdisciplines);
+      const matchedDiscipline = taxonomy.disciplines.find((item) => item.slug === loadedCourse?.discipline_slug)
+        ?? taxonomy.disciplines.find((item) => item.name_fr.toLocaleLowerCase() === loadedCourse?.category?.trim().toLocaleLowerCase()
+          || item.name_en.toLocaleLowerCase() === loadedCourse?.category?.trim().toLocaleLowerCase());
+      setDisciplineSlug(matchedDiscipline?.slug ?? "");
+      setSubdisciplineSlug(loadedCourse?.subdiscipline_slug ?? "");
       setLessons((lessonRows.data ?? []) as LessonRow[]);
       const ids = (enrollRows.data ?? []).map((row) => row.student_id as string);
       const people = new Map<string, { first_name: string | null; last_name: string | null; email: string | null }>();
@@ -73,20 +88,35 @@ export default function TeacherCourse() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const name = String(form.get("name") ?? "").trim();
-    const category = String(form.get("category") ?? "").trim();
+    const selectedDiscipline = disciplines.find((item) => item.slug === disciplineSlug);
+    const selectedSubdiscipline = subdisciplines.find((item) => item.discipline_slug === disciplineSlug && item.slug === subdisciplineSlug);
     const durationRaw = String(form.get("duration_minutes") ?? "").trim();
     const duration = durationRaw ? Number(durationRaw) : null;
-    if (!name || !category || (duration !== null && (!Number.isInteger(duration) || duration <= 0))) { setError("Vérifiez le titre, la discipline et la durée."); return; }
+    if (!name || !selectedDiscipline || (subdisciplineSlug && !selectedSubdiscipline) || (duration !== null && (!Number.isInteger(duration) || duration <= 0))) {
+      setError("Vérifiez le titre, la discipline, la sous-discipline et la durée.");
+      return;
+    }
     setBusy(true); setError(""); setNotice("");
-    const { error: failure } = await supabase.from("courses").update({
-      name, category, subcategory: String(form.get("subcategory") ?? "").trim() || null,
-      level: String(form.get("level") ?? "").trim() || null, course_type: String(form.get("course_type") ?? "Leçon"),
-      duration_minutes: duration, updated_at: new Date().toISOString(),
-    }).eq("id", id);
-    setBusy(false);
-    if (failure) { setError(errorText(failure)); return; }
-    setNotice("Informations de la formation enregistrées.");
-    await load();
+    try {
+      const { error: failure } = await supabase.from("courses").update({
+        name,
+        category: selectedDiscipline.name_fr,
+        discipline_slug: selectedDiscipline.slug,
+        subcategory: selectedSubdiscipline?.name_fr ?? null,
+        subdiscipline_slug: selectedSubdiscipline?.slug ?? null,
+        level: String(form.get("level") ?? "").trim() || null,
+        course_type: String(form.get("course_type") ?? "Leçon"),
+        duration_minutes: duration,
+        updated_at: new Date().toISOString(),
+      }).eq("id", id);
+      if (failure) throw failure;
+      setNotice("Informations de la formation enregistrées.");
+      await load();
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function saveLesson(event: FormEvent<HTMLFormElement>) {
@@ -141,8 +171,14 @@ export default function TeacherCourse() {
         <summary><strong>Informations du cours</strong></summary>
         <form className="form" onSubmit={saveCourseInfo}>
           <label>Titre<input name="name" required maxLength={200} defaultValue={courseInfo.name} /></label>
-          <label>Discipline<input name="category" required defaultValue={courseInfo.category} /></label>
-          <label>Sous-discipline<input name="subcategory" defaultValue={courseInfo.subcategory ?? ""} /></label>
+          <label>Discipline<select name="discipline_slug" required value={disciplineSlug} onChange={(event) => { setDisciplineSlug(event.target.value); setSubdisciplineSlug(""); }}>
+            <option value="" disabled>Choisir une discipline</option>
+            {disciplines.map((discipline) => <option key={discipline.slug} value={discipline.slug}>{localizedDisciplineName(discipline, language)}</option>)}
+          </select></label>
+          <label>Sous-discipline<select name="subdiscipline_slug" value={subdisciplineSlug} onChange={(event) => setSubdisciplineSlug(event.target.value)}>
+            <option value="">—</option>
+            {subdisciplines.filter((item) => item.discipline_slug === disciplineSlug).map((item) => <option key={item.slug} value={item.slug}>{localizedSubdisciplineName(item, language)}</option>)}
+          </select></label>
           <label>Niveau<select name="level" defaultValue={courseInfo.level ?? "Débutant"}><option>Débutant</option><option>Intermédiaire</option><option>Avancé</option></select></label>
           <label>Type<select name="course_type" defaultValue={courseInfo.course_type || "Leçon"}><option>Leçon</option><option>Formation</option><option>Atelier</option><option>Module</option></select></label>
           <label>Durée (minutes)<input name="duration_minutes" type="number" min="1" step="1" defaultValue={courseInfo.duration_minutes ?? 30} /></label>
