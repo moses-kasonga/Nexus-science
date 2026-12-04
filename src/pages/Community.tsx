@@ -294,7 +294,7 @@ async function fetchCommunityMessagePage(
 }
 
 
-function CommunityAudioPlayer({ storagePath, label }: { storagePath: string; label: string }) {
+function CommunityAudioPlayer({ storagePath, label, unavailableLabel }: { storagePath: string; label: string; unavailableLabel: string }) {
   const [signedUrl, setSignedUrl] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -326,7 +326,7 @@ function CommunityAudioPlayer({ storagePath, label }: { storagePath: string; lab
         ? <span className="community-audio-loading">…</span>
         : signedUrl
           ? <audio controls preload="metadata" src={signedUrl} />
-          : <span className="community-audio-unavailable">Audio indisponible</span>}
+          : <span className="community-audio-unavailable">{unavailableLabel}</span>}
     </div>
   );
 }
@@ -390,7 +390,6 @@ export default function CommunityPage() {
   const audioStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const audioStartedAtRef = useRef(0);
-  const audioMimeTypeRef = useRef("");
   const audioGroupIdRef = useRef("");
   const audioGestureRef = useRef<{
     action: "start" | "stop";
@@ -1203,7 +1202,6 @@ export default function CommunityPage() {
       audioRecorderRef.current = recorder;
       audioChunksRef.current = [];
       audioStartedAtRef.current = Date.now();
-      audioMimeTypeRef.current = mimeType;
       audioGroupIdRef.current = selectedGroup.id;
 
       recorder.ondataavailable = (event) => {
@@ -1679,6 +1677,7 @@ export default function CommunityPage() {
                         <CommunityAudioPlayer
                           storagePath={message.community_message_attachments[0].storage_path}
                           label={message.content}
+                          unavailableLabel={language === "fr" ? "Audio indisponible" : language === "pt" ? "Áudio indisponível" : language === "es" ? "Audio no disponible" : "Audio unavailable"}
                         />
                       ) : message.type === "attachment" && message.community_message_attachments?.[0] ? (
                         <button className="community-attachment-link" type="button" onClick={() => void openAttachment(message.community_message_attachments![0].storage_path)}>
@@ -1721,7 +1720,7 @@ export default function CommunityPage() {
                   <button
                     className={"community-mic-button" + (isRecording ? " is-recording" : "")}
                     type="button"
-                    disabled={!selectedGroup || !isMember || sending || uploadingAttachment || startingAudio}
+                    disabled={!selectedGroup || !isMember || sending || uploadingAttachment}
                     aria-label={isRecording ? t.voiceStopLabel : t.voiceRecordLabel}
                     aria-pressed={isRecording}
                     title={isRecording ? t.voiceStopLabel : t.voiceRecordLabel}
