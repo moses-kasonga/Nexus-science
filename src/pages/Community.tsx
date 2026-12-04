@@ -1336,7 +1336,7 @@ export default function CommunityPage() {
                               {t.readByMembers.replace("{count}", String(messageReadCounts[message.id]))}
                             </span>
                           )}
-                          {messageReadCounts[message.id] === 0 && (
+                          {!messageReadCounts[message.id] && (
                             <span className="community-message-read-count">{t.sentStatus}</span>
                           )}
                         </button>
