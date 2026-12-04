@@ -158,18 +158,44 @@ function safeAvatarUrl(value?: string | null) {
   }
 }
 
-async function attachMessageAuthors(groupId: string, rows: CommunityMessage[]) {
-  const userIds = Array.from(new Set(rows.map((row) => row.user_id).filter((id): id is string => Boolean(id))));
+type CommunityAuthor = NonNullable<CommunityMessage["profiles"]>;
+
+async function attachMessageAuthors(
+  groupId: string,
+  rows: CommunityMessage[]
+): Promise<CommunityMessage[]> {
+  const userIds = Array.from(
+    new Set(rows.map((row) => row.user_id).filter((id): id is string => Boolean(id)))
+  );
   if (userIds.length === 0) return rows;
+
   const { data, error } = await supabase.rpc("get_community_message_authors", {
     p_group_id: groupId,
     p_user_ids: userIds
   });
   if (error) throw error;
-  const authors = new Map((data ?? []).map((author: {
-    user_id: string; first_name: string | null; last_name: string | null; avatar_url: string | null;
-  }) => [author.user_id, author]));
-  return rows.map((row) => ({ ...row, profiles: row.user_id ? authors.get(row.user_id) ?? null : null }));
+
+  const authorRows = (data ?? []) as {
+    user_id: string;
+    first_name: string | null;
+    last_name: string | null;
+    avatar_url: string | null;
+  }[];
+  const authors = new Map<string, CommunityAuthor>(
+    authorRows.map((author) => [
+      author.user_id,
+      {
+        first_name: author.first_name,
+        last_name: author.last_name,
+        avatar_url: author.avatar_url
+      }
+    ])
+  );
+
+  return rows.map((row): CommunityMessage => ({
+    ...row,
+    profiles: row.user_id ? authors.get(row.user_id) ?? null : null
+  }));
 }
 
 export default function CommunityPage() {
