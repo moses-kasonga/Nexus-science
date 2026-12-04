@@ -299,6 +299,7 @@ export default function CommunityPage() {
   const [messages, setMessages] = useState<CommunityMessage[]>([]);
   const [messageReadCounts, setMessageReadCounts] = useState<Record<string, number>>({});
   const messageListRef = useRef<HTMLDivElement | null>(null);
+  const messagesRef = useRef<CommunityMessage[]>([]);
   const observedReadMessageIds = useRef<Set<string>>(new Set());
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [olderMessageCursor, setOlderMessageCursor] = useState<CommunityMessageCursor | null>(null);
@@ -420,6 +421,10 @@ export default function CommunityPage() {
     }
   }, [userId, t.error]);
 
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
   const loadMessageReadCounts = useCallback(async (groupId: string, messageIds: string[]) => {
     if (!userId || messageIds.length === 0) {
       setMessageReadCounts({});
@@ -465,14 +470,14 @@ export default function CommunityPage() {
         const { error: insertError } = await supabase.from("community_message_reads").insert(pending);
         if (insertError && insertError.code !== "23505") throw insertError;
       }
-      await loadMessageReadCounts(groupId, messages.map((message) => message.id));
+      await loadMessageReadCounts(groupId, messagesRef.current.map((message) => message.id));
     } catch (cause) {
       uniqueIds.forEach((id) => observedReadMessageIds.current.delete(id));
       setError(cause instanceof Error ? cause.message : t.error);
     } finally {
       // The observer may fire again after a failed insert; the IDs are released above.
     }
-  }, [userId, messages, loadMessageReadCounts, t.error]);
+  }, [userId, loadMessageReadCounts, t.error]);
 
   useEffect(() => {
     if (!selectedGroupId || !isMember || !userId || !messageListRef.current) return;
@@ -689,7 +694,7 @@ export default function CommunityPage() {
         event: "INSERT", schema: "public", table: "community_message_reads",
         filter: "group_id=eq." + selectedGroupId
       }, () => {
-        void loadMessageReadCounts(selectedGroupId, messages.map((message) => message.id));
+        void loadMessageReadCounts(selectedGroupId, messagesRef.current.map((message) => message.id));
       })
       .on("postgres_changes", {
         event: "*", schema: "public", table: "live_sessions",
@@ -699,12 +704,12 @@ export default function CommunityPage() {
         // Reconcile the latest page after initial connection and every Realtime reconnect.
         if (status === "SUBSCRIBED") {
           void loadMessages(selectedGroupId, true);
-          void loadMessageReadCounts(selectedGroupId, messages.map((message) => message.id));
+          void loadMessageReadCounts(selectedGroupId, messagesRef.current.map((message) => message.id));
         }
       });
 
     return () => { void supabase.removeChannel(channel); };
-  }, [selectedGroupId, isMember, isModerator, userId, loadMessages, loadLiveSession, loadRoster, loadMessageReadCounts, messages]);
+  }, [selectedGroupId, isMember, isModerator, userId, loadMessages, loadLiveSession, loadRoster, loadMessageReadCounts]);
 
   const toggleSubject = (subject: Subject) => {
     setSubjects((current) => current.includes(subject)
