@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS public.candidate_app_internal_notes_created_by_idx;

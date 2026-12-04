@@ -13,7 +13,8 @@ Configure these in **Supabase Dashboard → Edge Functions → Secrets**:
 | `SMTP_USER` | `nexus.science.contact@gmail.com` |
 | `SMTP_PASS` | Google App Password for the dedicated NEXUS SCIENCE Gmail account |
 | `FEEDBACK_FROM_EMAIL` | `nexus.science.contact@gmail.com` |
-| `APP_ORIGIN` | `https://nexus-science-rho.vercel.app` (base URL used in student emails) |\n| `APP_ALLOWED_ORIGINS` | `https://nexus-science-rho.vercel.app,https://nexus-science-git-feature-moise-assi-1f3adb-mkasongajunior-6102.vercel.app` (comma-separated exact browser origins allowed to invoke the function) |
+| `APP_ORIGIN` | Exact HTTPS origin of the current staging Preview deployment (no trailing slash) |
+| `APP_ALLOWED_ORIGINS` | Comma-separated exact HTTPS origins permitted to invoke the function; include the staging Preview origin |
 
 Supabase provides `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to deployed Edge Functions automatically. Do not add or expose the service-role key in the frontend.
 
@@ -21,14 +22,16 @@ When entering the Google App Password, remove the display spaces if Google shows
 
 ## Deploy
 
-From the repository root, after confirming the target Supabase project:
+This remediation branch is isolated to staging. For any staging validation, the only permitted target is Supabase project `wxszuziqcbobzzunocyd` (`nexus-science-staging`). **Never link or deploy this branch's Edge Function to production project `zggyzsnracscupaigjcs`.**
+
+After confirming that the staging SMTP secrets and staging Preview origins are configured, a staging-only deployment command would be:
 
 ```sh
-supabase link --project-ref zggyzsnracscupaigjcs
+supabase link --project-ref wxszuziqcbobzzunocyd
 supabase functions deploy send-feedback-reply
 ```
 
-Do not deploy this function to the shared project until the SMTP secrets have been configured and the deployment is explicitly approved.
+The function intentionally fails closed with HTTP 503 when `APP_ORIGIN` or `APP_ALLOWED_ORIGINS` is missing, malformed, or not HTTPS. Set `APP_ORIGIN` to the exact origin of the current staging Preview deployment (no trailing slash), and include that origin in `APP_ALLOWED_ORIGINS`. Never put a production origin in staging secrets.
 
 ## Validation checklist
 

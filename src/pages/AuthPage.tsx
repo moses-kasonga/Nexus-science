@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { safeReturnPath } from "../lib/invitation";
 import { supabase, supabaseConfigured } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { useT } from "../lib/i18n";
 import { authText, type AuthText } from "../lib/translations";
+import { TurnstileWidget } from "../components/TurnstileWidget";
 
 type AuthFailure = { name?: unknown; code?: unknown; status?: unknown; message?: unknown };
 type AuthMode = "login" | "register" | "reset";
@@ -50,6 +51,19 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
   const isRegister = mode === "register";
   const isReset = mode === "reset";
   const [recoveryMode, setRecoveryMode] = useState(() => window.location.hash.includes("type=recovery"));
+  const [recoveryOtpSent, setRecoveryOtpSent] = useState(false);
+  const turnstileSiteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() ?? "";
+  const captchaFlowEnabled = Boolean(turnstileSiteKey) && (!isReset || !recoveryMode);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaNonce, setCaptchaNonce] = useState(0);
+  const handleCaptchaSuccess = useCallback((token: string) => {
+    setCaptchaToken(token);
+    setError("");
+  }, []);
+  const handleCaptchaFailure = useCallback(() => {
+    setCaptchaToken(null);
+    setError(t.captcha);
+  }, [t.captcha]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [diagnostic, setDiagnostic] = useState("");
@@ -90,6 +104,28 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         setError(t.notConfigured);
         return;
       }
+      if (captchaFlowEnabled && !captchaToken) {
+        setError(t.captchaRequired);
+        return;
+      }
+      if (isReset && recoveryOtpSent && !recoveryMode) {
+        const token = String(form.get("otp") ?? "").trim();
+        if (!/^\d{6}$/.test(token)) {
+          setError(t.otpInvalid);
+          return;
+        }
+        const { error: failure } = await supabase.auth.verifyOtp({ email, token, type: "recovery" });
+        if (failure) {
+          console.error("[NEXUS auth:password-recovery-otp]", { name: failure.name, code: failure.code, status: failure.status, message: failure.message });
+          setDiagnostic(diagnosticDetails(failure, t));
+          setError(t.otpInvalid);
+          return;
+        }
+        setRecoveryOtpSent(false);
+        setRecoveryMode(true);
+        setNotice(t.otpVerified);
+        return;
+      }
       if (isReset && recoveryMode) {
         if (!passwordIsValid) { setError(t.passwordPolicy); return; }
         if (password !== confirmation) { setError(t.mismatch); return; }
@@ -107,6 +143,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
       if (isReset) {
         const { error: failure } = await supabase.auth.resetPasswordForEmail(email, {
           redirectTo: window.location.origin + "/mot-de-passe-oublie",
+          ...(captchaToken ? { captchaToken } : {}),
         });
         if (failure) {
           console.error("[NEXUS auth:password-reset]", { name: failure.name, code: failure.code, status: failure.status, message: failure.message });
@@ -114,7 +151,8 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           setError(friendlyError(failure.message, failure.code, failure.status, "reset", t));
           return;
         }
-        setNotice(t.resetSent);
+        setRecoveryOtpSent(true);
+        setNotice(t.otpSent);
         return;
       }
       if (isRegister) {
@@ -125,7 +163,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         const { data, error: failure } = await supabase.auth.signUp({
           email,
           password,
-          options: { data: { first_name: firstName, last_name: lastName } },
+          options: {
+            data: { first_name: firstName, last_name: lastName },
+            ...(captchaToken ? { captchaToken } : {}),
+          },
         });
         if (failure) {
           console.error("[NEXUS auth:register]", { name: failure.name, code: failure.code, status: failure.status, message: failure.message });
@@ -136,7 +177,11 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         if (data.session) navigate(destination, { replace: true });
         else setNotice(t.noSession);
       } else {
-        const { error: failure } = await supabase.auth.signInWithPassword({ email, password });
+        const { error: failure } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+          ...(captchaToken ? { options: { captchaToken } } : {}),
+        });
         if (failure) {
           console.error("[NEXUS auth:login]", { name: failure.name, code: failure.code, status: failure.status, message: failure.message });
           setDiagnostic(diagnosticDetails(failure, t));
@@ -150,6 +195,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
       setDiagnostic(diagnosticDetails(failure, t));
       setError(friendlyError(detail, typeof failure.code === "string" ? failure.code : undefined, typeof failure.status === "number" ? failure.status : undefined, isRegister ? "register" : isReset ? "reset" : "login", t));
     } finally {
+      if (captchaFlowEnabled) {
+        setCaptchaToken(null);
+        setCaptchaNonce((value) => value + 1);
+      }
       setBusy(false);
     }
   }
@@ -205,6 +254,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
             </div>
           )}
           {(!isReset || !recoveryMode) && <label>{t.email}<input name="email" type="email" autoComplete="email" required placeholder={t.emailPh} /></label>}
+          {isReset && recoveryOtpSent && !recoveryMode && <label>{t.otpCode}<input name="otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required placeholder="123456" /></label>}
           {(!isReset || recoveryMode) && (
             <>
               <label>{isReset ? t.newPassword : t.password}
@@ -221,10 +271,22 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
               {(isRegister || recoveryMode) && <label>{t.confirm}<input name="password_confirmation" type={showPassword ? "text" : "password"} autoComplete="new-password" required minLength={8} placeholder={t.confirmPh} /></label>}
             </>
           )}
+          {captchaFlowEnabled && (
+            <div className="auth-captcha">
+              <TurnstileWidget
+                key={captchaNonce}
+                siteKey={turnstileSiteKey}
+                onSuccess={handleCaptchaSuccess}
+                onExpire={handleCaptchaFailure}
+                onError={handleCaptchaFailure}
+              />
+              {!captchaToken && <p className="muted small-text">{t.captchaRequired}</p>}
+            </div>
+          )}
           {error && <p className="notice error" role="alert">{error}</p>}
           {diagnostic && <p className="muted auth-diagnostic" role="status">{t.diagnostic} : {diagnostic}</p>}
           {notice && <p className="notice ok" role="status">{notice}</p>}
-          <button className="btn primary auth-submit" type="submit" disabled={busy}>{busy ? t.wait : isReset ? recoveryMode ? t.saveNew : t.sendLink : isRegister ? t.create : t.login}</button>
+          <button className="btn primary auth-submit" type="submit" disabled={busy}>{busy ? t.wait : isReset ? recoveryMode ? t.saveNew : recoveryOtpSent ? t.verifyCode : t.sendCode : isRegister ? t.create : t.login}</button>
         </form>
         <div className="auth-links">
           {isRegister && <p>{t.haveAccount} <Link to={"/connexion" + retourQuery}>{t.signIn}</Link></p>}
