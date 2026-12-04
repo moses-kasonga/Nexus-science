@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useLanguage } from "../lib/i18n";
@@ -1269,7 +1269,7 @@ export default function CommunityPage() {
     }
   };
 
-  const handleMicPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+  const handleMicPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0 || startingAudio || uploadingAttachment || sending) return;
     event.preventDefault();
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Pointer capture is optional. */ }
