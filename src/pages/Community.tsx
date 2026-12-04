@@ -181,16 +181,14 @@ async function attachMessageAuthors(
     last_name: string | null;
     avatar_url: string | null;
   }[];
-  const authors = new Map<string, CommunityAuthor>(
-    authorRows.map((author) => [
-      author.user_id,
-      {
-        first_name: author.first_name,
-        last_name: author.last_name,
-        avatar_url: author.avatar_url
-      }
-    ])
-  );
+  const authors = new Map<string, CommunityAuthor>();
+  for (const author of authorRows) {
+    authors.set(author.user_id, {
+      first_name: author.first_name,
+      last_name: author.last_name,
+      avatar_url: author.avatar_url
+    });
+  }
 
   return rows.map((row): CommunityMessage => ({
     ...row,
