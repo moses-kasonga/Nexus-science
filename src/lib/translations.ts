@@ -214,7 +214,7 @@ const pagesFr = {
   avatarTypeHint: "JPEG, PNG ou WebP · 2 Mo maximum.", avatarInvalidType: "Format refusé. Utilisez une image JPEG, PNG ou WebP.",
   avatarTooLarge: "La photo dépasse la limite de 2 Mo.", avatarProcessing: "Enregistrement de la photo…",
   avatarSaved: "Photo de profil mise à jour.", avatarRemoved: "Photo de profil retirée.",
-  avatarCropTitle: "Recadrer la photo", avatarCropDescription: "Ajustez le cadrage pour que votre visage apparaisse correctement dans le cercle.", avatarCropPreview: "Aperçu du cadrage", avatarCropZoom: "Zoom", avatarCropHorizontal: "Position horizontale", avatarCropVertical: "Position verticale", avatarCropReset: "Réinitialiser", avatarCropSave: "Enregistrer la photo", avatarCropError: "Impossible de préparer cette photo.",
+  avatarCropTitle: "Recadrer la photo", avatarCropCancel: "Fermer", avatarCropDescription: "Ajustez le cadrage pour que votre visage apparaisse correctement dans le cercle.", avatarCropPreview: "Aperçu du cadrage", avatarCropZoom: "Zoom", avatarCropHorizontal: "Position horizontale", avatarCropVertical: "Position verticale", avatarCropReset: "Réinitialiser", avatarCropSave: "Enregistrer la photo", avatarCropError: "Impossible de préparer cette photo.",
   avatarError: "Impossible d'enregistrer la photo de profil.", avatarCleanupPending: "La photo n'est plus associée au compte, mais le nettoyage du fichier doit être réessayé.",
   // Espace étudiant
   prepare: "Préparation de votre espace étudiant…", myLearning: "MON APPRENTISSAGE", navLabel: "Navigation de l'espace étudiant",
@@ -267,7 +267,7 @@ const pagesEn: PagesText = {
   avatarTypeHint: "JPEG, PNG or WebP · 2 MB maximum.", avatarInvalidType: "Unsupported format. Choose a JPEG, PNG or WebP image.",
   avatarTooLarge: "The photo exceeds the 2 MB limit.", avatarProcessing: "Saving photo…",
   avatarSaved: "Profile photo updated.", avatarRemoved: "Profile photo removed.",
-  avatarCropTitle: "Crop your photo", avatarCropDescription: "Adjust the framing so your face appears correctly inside the circle.", avatarCropPreview: "Crop preview", avatarCropZoom: "Zoom", avatarCropHorizontal: "Horizontal position", avatarCropVertical: "Vertical position", avatarCropReset: "Reset", avatarCropSave: "Save photo", avatarCropError: "Could not prepare this photo.",
+  avatarCropTitle: "Crop your photo", avatarCropCancel: "Close", avatarCropDescription: "Adjust the framing so your face appears correctly inside the circle.", avatarCropPreview: "Crop preview", avatarCropZoom: "Zoom", avatarCropHorizontal: "Horizontal position", avatarCropVertical: "Vertical position", avatarCropReset: "Reset", avatarCropSave: "Save photo", avatarCropError: "Could not prepare this photo.",
   avatarError: "Could not save the profile photo.", avatarCleanupPending: "The photo is no longer linked to the account, but file cleanup must be retried.",
   prepare: "Preparing your student space…", myLearning: "MY LEARNING", navLabel: "Student space navigation",
   dashboard: "Dashboard", myCourses: "My courses", exercises: "Exercises & assessments", calendar: "Calendar", soon: "Soon",
@@ -315,7 +315,7 @@ const pagesPt: PagesText = {
   avatarTypeHint: "JPEG, PNG ou WebP · máximo de 2 MB.", avatarInvalidType: "Formato não suportado. Escolha uma imagem JPEG, PNG ou WebP.",
   avatarTooLarge: "A foto excede o limite de 2 MB.", avatarProcessing: "A guardar a foto…",
   avatarSaved: "Foto de perfil atualizada.", avatarRemoved: "Foto de perfil removida.",
-  avatarCropTitle: "Ajustar a foto", avatarCropDescription: "Ajuste o enquadramento para que o rosto apareça corretamente no círculo.", avatarCropPreview: "Pré-visualização do corte", avatarCropZoom: "Zoom", avatarCropHorizontal: "Posição horizontal", avatarCropVertical: "Posição vertical", avatarCropReset: "Redefinir", avatarCropSave: "Guardar foto", avatarCropError: "Não foi possível preparar esta foto.",
+  avatarCropTitle: "Ajustar a foto", avatarCropCancel: "Fechar", avatarCropDescription: "Ajuste o enquadramento para que o rosto apareça corretamente no círculo.", avatarCropPreview: "Pré-visualização do corte", avatarCropZoom: "Zoom", avatarCropHorizontal: "Posição horizontal", avatarCropVertical: "Posição vertical", avatarCropReset: "Redefinir", avatarCropSave: "Guardar foto", avatarCropError: "Não foi possível preparar esta foto.",
   avatarError: "Não foi possível guardar a foto de perfil.", avatarCleanupPending: "A foto já não está associada à conta, mas a limpeza do ficheiro deve ser repetida.",
   prepare: "A preparar o seu espaço de estudante…", myLearning: "A MINHA APRENDIZAGEM", navLabel: "Navegação do espaço de estudante",
   dashboard: "Painel", myCourses: "Os meus cursos", exercises: "Exercícios e avaliações", calendar: "Calendário", soon: "Em breve",
@@ -363,7 +363,7 @@ const pagesEs: PagesText = {
   avatarTypeHint: "JPEG, PNG o WebP · máximo 2 MB.", avatarInvalidType: "Formato no compatible. Elige una imagen JPEG, PNG o WebP.",
   avatarTooLarge: "La foto supera el límite de 2 MB.", avatarProcessing: "Guardando la foto…",
   avatarSaved: "Foto de perfil actualizada.", avatarRemoved: "Foto de perfil eliminada.",
-  avatarCropTitle: "Recortar la foto", avatarCropDescription: "Ajusta el encuadre para que tu rostro aparezca correctamente dentro del círculo.", avatarCropPreview: "Vista previa del recorte", avatarCropZoom: "Zoom", avatarCropHorizontal: "Posición horizontal", avatarCropVertical: "Posición vertical", avatarCropReset: "Restablecer", avatarCropSave: "Guardar foto", avatarCropError: "No se pudo preparar esta foto.
+  avatarCropTitle: "Recortar la foto", avatarCropCancel: "Cerrar", avatarCropDescription: "Ajusta el encuadre para que tu rostro aparezca correctamente dentro del círculo.", avatarCropPreview: "Vista previa del recorte", avatarCropZoom: "Zoom", avatarCropHorizontal: "Posición horizontal", avatarCropVertical: "Posición vertical", avatarCropReset: "Restablecer", avatarCropSave: "Guardar foto", avatarCropError: "No se pudo preparar esta foto.
   avatarError: "No se pudo guardar la foto de perfil.", avatarCleanupPending: "La foto ya no está asociada a la cuenta, pero hay que volver a intentar la limpieza del archivo.",
   prepare: "Preparando tu espacio de estudiante…", myLearning: "MI APRENDIZAJE", navLabel: "Navegación del espacio de estudiante",
   dashboard: "Panel", myCourses: "Mis cursos", exercises: "Ejercicios y evaluaciones", calendar: "Calendario", soon: "Próximamente",
