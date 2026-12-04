@@ -47,6 +47,37 @@ function detectMime(bytes: Uint8Array): string | null {
   return null;
 }
 
+async function rejectPendingReservation(
+  service: ReturnType<typeof createClient>,
+  caller: ReturnType<typeof createClient>,
+  storagePath: string | null,
+  attachmentId: string,
+): Promise<boolean> {
+  try {
+    if (storagePath) {
+      const { error: removeError } = await service.storage
+        .from("community-attachments")
+        .remove([storagePath]);
+      if (removeError) {
+        console.error("Community attachment object cleanup failed:", removeError.message);
+        return false;
+      }
+    }
+
+    const { error: failError } = await caller.rpc("community_fail_message_attachment", {
+      p_attachment_id: attachmentId,
+    });
+    if (failError) {
+      console.error("Community attachment reservation failure update failed:", failError.message);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error("Community attachment rejection cleanup failed:", error);
+    return false;
+  }
+}
+
 Deno.serve(async (request) => {
   const origin = request.headers.get("Origin");
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
@@ -104,20 +135,28 @@ Deno.serve(async (request) => {
     .download(reservation.storage_path);
 
   if (downloadError || !file) {
-    return json({ error: "Fichier téléversé introuvable. Réessaie la finalisation." }, 422, origin);
+    const cleaned = await rejectPendingReservation(service, caller, null, attachmentId);
+    if (!cleaned) {
+      return json({ error: "Fichier introuvable, mais la réservation n'a pas pu être libérée.", cleanup_pending: true }, 503, origin);
+    }
+    return json({ error: "Fichier téléversé introuvable. La réservation a été libérée." }, 422, origin);
   }
 
   if (file.size !== Number(reservation.byte_size) || file.size < 1 || file.size > 10 * 1024 * 1024) {
-    await service.storage.from("community-attachments").remove([reservation.storage_path]);
-    await caller.rpc("community_fail_message_attachment", { p_attachment_id: attachmentId });
+    const cleaned = await rejectPendingReservation(service, caller, reservation.storage_path, attachmentId);
+    if (!cleaned) {
+      return json({ error: "Fichier rejeté, mais le nettoyage doit être réessayé.", cleanup_pending: true }, 503, origin);
+    }
     return json({ error: "La taille réelle du fichier ne correspond pas à la réservation." }, 422, origin);
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const actualMime = detectMime(bytes);
   if (!actualMime || actualMime !== reservation.mime_type) {
-    await service.storage.from("community-attachments").remove([reservation.storage_path]);
-    await caller.rpc("community_fail_message_attachment", { p_attachment_id: attachmentId });
+    const cleaned = await rejectPendingReservation(service, caller, reservation.storage_path, attachmentId);
+    if (!cleaned) {
+      return json({ error: "Type de fichier rejeté, mais le nettoyage doit être réessayé.", cleanup_pending: true }, 503, origin);
+    }
     return json({ error: "Le contenu réel du fichier ne correspond pas au type annoncé." }, 422, origin);
   }
 
@@ -125,6 +164,20 @@ Deno.serve(async (request) => {
     p_attachment_id: attachmentId,
   });
   if (finalizeError) {
+    if (finalizeError.code === "42501") {
+      const cleaned = await rejectPendingReservation(service, caller, reservation.storage_path, attachmentId);
+      if (!cleaned) {
+        return json({
+          error: "L'accès au groupe a été refusé, mais le nettoyage du fichier doit être réessayé.",
+          code: finalizeError.code,
+          cleanup_pending: true,
+        }, 503, origin);
+      }
+      return json({
+        error: "L'accès au groupe a été retiré. Le fichier téléversé a été supprimé et la réservation libérée.",
+        code: finalizeError.code,
+      }, 403, origin);
+    }
     return json({ error: "Vérification réussie, mais publication impossible. Tu peux réessayer.", code: finalizeError.code }, 409, origin);
   }
 
