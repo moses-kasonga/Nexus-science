@@ -1961,7 +1961,7 @@ export default function CommunityPage() {
                     <button
                       className={"community-composer-mic" + (isRecording ? " is-recording" : "")}
                       type="button"
-                      disabled={!selectedGroup || !isMember || sending || uploadingAttachment || startingAudio}
+                      disabled={!selectedGroup || !isMember || sending || uploadingAttachment}
                       aria-label={isRecording ? t.voiceStopLabel : t.voiceRecordLabel}
                       aria-pressed={isRecording}
                       onPointerDown={handleMicPointerDown}
