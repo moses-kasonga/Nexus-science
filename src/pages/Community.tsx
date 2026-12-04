@@ -325,7 +325,9 @@ export default function CommunityPage() {
       if (hiddenError) throw hiddenError;
 
       const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.message_id as string));
-      setMessages(rows.filter((message) => !hiddenIds.has(message.id)));
+      // Globally deleted messages remain as private tombstones for cleanup,
+      // but must never render as a "message was deleted" trace to any member.
+      setMessages(rows.filter((message) => !hiddenIds.has(message.id) && !message.deleted_at));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t.error);
     }
@@ -412,7 +414,14 @@ export default function CommunityPage() {
             .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
             .eq("id", row.id).maybeSingle();
           if (refreshedError) throw refreshedError;
-          if (!data || data.session_id) return;
+          if (!data || data.session_id) {
+            setMessages((previous) => previous.filter((message) => message.id !== row.id));
+            return;
+          }
+          if (data.deleted_at) {
+            setMessages((previous) => previous.filter((message) => message.id !== data.id));
+            return;
+          }
 
           const [enrichedMessage] = await attachMessageAuthors(
             selectedGroupId,
