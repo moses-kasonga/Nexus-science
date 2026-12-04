@@ -89,7 +89,7 @@ const copy = {
     discover: "Découvrir les groupes", groupsPanel: "Mes groupes", detailsPanel: "Infos et modération", closePanel: "Fermer le panneau", groupInformation: "Informations du groupe", create: "Créer un groupe", groupName: "Nom du groupe", description: "Description",
     visibility: "Visibilité", public: "Public", private: "Privé", subject: "Matière principale", linkedCourse: "Formation associée (facultatif)",
     noCourse: "Aucune formation", createButton: "Créer le groupe", groupsEmpty: "Aucun groupe disponible pour le moment.",
-    join: "Rejoindre", request: "Demander à rejoindre", pending: "Demande en attente", joined: "Membre", blocked: "Accès bloqué",
+    join: "Rejoindre", request: "Demander à rejoindre", pending: "Demande en attente", joined: "Membre", blocked: "Accès bloqué", membershipRevoked: "Ton accès à ce groupe a été retiré.",
     open: "Ouvrir", chat: "Conversation du groupe", messagePlaceholder: "Écris un message…", send: "Envoyer",
     noMessages: "Aucun message. Lance la conversation.", live: "Révision Live", startLive: "Démarrer une révision", joinLive: "Rejoindre la révision en direct",
     noLive: "Aucune révision en cours.", deleting: "Suppression du groupe en cours.", deleteGroup: "Supprimer le groupe", retryDeletion: "Relancer le nettoyage", deleteConfirm: "Supprimer définitivement ce groupe et ses pièces jointes ?", deleted: "Groupe supprimé.", members: "Membres et modération", requests: "Demandes à examiner", approve: "Accepter", reject: "Refuser",
@@ -114,7 +114,7 @@ const copy = {
     discover: "Discover groups", groupsPanel: "My groups", detailsPanel: "Info and moderation", closePanel: "Close panel", groupInformation: "Group information", create: "Create a group", groupName: "Group name", description: "Description",
     visibility: "Visibility", public: "Public", private: "Private", subject: "Main subject", linkedCourse: "Linked course (optional)",
     noCourse: "No course", createButton: "Create group", groupsEmpty: "No groups are available yet.",
-    join: "Join", request: "Request to join", pending: "Request pending", joined: "Member", blocked: "Access blocked",
+    join: "Join", request: "Request to join", pending: "Request pending", joined: "Member", blocked: "Access blocked", membershipRevoked: "Your access to this group has been removed.",
     open: "Open", chat: "Group conversation", messagePlaceholder: "Write a message…", send: "Send",
     noMessages: "No messages yet. Start the conversation.", live: "Live revision", startLive: "Start a revision", joinLive: "Join live revision",
     noLive: "No revision is running.", deleting: "Group deletion in progress.", deleteGroup: "Delete group", retryDeletion: "Retry cleanup", deleteConfirm: "Permanently delete this group and its attachments?", deleted: "Group deleted.", members: "Members and moderation", requests: "Requests to review", approve: "Approve", reject: "Reject",
@@ -139,7 +139,7 @@ const copy = {
     discover: "Descobrir grupos", groupsPanel: "Os meus grupos", detailsPanel: "Informações e moderação", closePanel: "Fechar painel", groupInformation: "Informações do grupo", create: "Criar um grupo", groupName: "Nome do grupo", description: "Descrição",
     visibility: "Visibilidade", public: "Público", private: "Privado", subject: "Disciplina principal", linkedCourse: "Curso associado (opcional)",
     noCourse: "Nenhum curso", createButton: "Criar grupo", groupsEmpty: "Ainda não há grupos disponíveis.",
-    join: "Aderir", request: "Pedir para aderir", pending: "Pedido pendente", joined: "Membro", blocked: "Acesso bloqueado",
+    join: "Aderir", request: "Pedir para aderir", pending: "Pedido pendente", joined: "Membro", blocked: "Acesso bloqueado", membershipRevoked: "O teu acesso a este grupo foi removido.",
     open: "Abrir", chat: "Conversa do grupo", messagePlaceholder: "Escreve uma mensagem…", send: "Enviar",
     noMessages: "Ainda não há mensagens. Começa a conversa.", live: "Revisão Live", startLive: "Iniciar revisão", joinLive: "Entrar na revisão ao vivo",
     noLive: "Não há nenhuma revisão em curso.", deleting: "A eliminação do grupo está em curso.", deleteGroup: "Eliminar grupo", retryDeletion: "Repetir limpeza", deleteConfirm: "Eliminar permanentemente este grupo e os seus anexos?", deleted: "Grupo eliminado.", members: "Membros e moderação", requests: "Pedidos para analisar", approve: "Aceitar", reject: "Recusar",
@@ -164,7 +164,7 @@ const copy = {
     discover: "Descubrir grupos", groupsPanel: "Mis grupos", detailsPanel: "Información y moderación", closePanel: "Cerrar panel", groupInformation: "Información del grupo", create: "Crear un grupo", groupName: "Nombre del grupo", description: "Descripción",
     visibility: "Visibilidad", public: "Público", private: "Privado", subject: "Materia principal", linkedCourse: "Curso asociado (opcional)",
     noCourse: "Ningún curso", createButton: "Crear grupo", groupsEmpty: "Todavía no hay grupos disponibles.",
-    join: "Unirse", request: "Solicitar unirse", pending: "Solicitud pendiente", joined: "Miembro", blocked: "Acceso bloqueado",
+    join: "Unirse", request: "Solicitar unirse", pending: "Solicitud pendiente", joined: "Miembro", blocked: "Acceso bloqueado", membershipRevoked: "Se ha eliminado tu acceso a este grupo.",
     open: "Abrir", chat: "Conversación del grupo", messagePlaceholder: "Escribe un mensaje…", send: "Enviar",
     noMessages: "Todavía no hay mensajes. Inicia la conversación.", live: "Revisión Live", startLive: "Iniciar revisión", joinLive: "Unirse a la revisión en directo",
     noLive: "No hay ninguna revisión en curso.", deleting: "La eliminación del grupo está en curso.", deleteGroup: "Eliminar grupo", retryDeletion: "Reintentar limpieza", deleteConfirm: "¿Eliminar permanentemente este grupo y sus archivos adjuntos?", deleted: "Grupo eliminado.", members: "Miembros y moderación", requests: "Solicitudes para revisar", approve: "Aceptar", reject: "Rechazar",
@@ -1077,6 +1077,30 @@ export default function CommunityPage() {
         } catch (cause) {
           setError(cause instanceof Error ? cause.message : t.error);
         }
+      })
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "community_membership_revocations",
+        filter: "user_id=eq." + userId
+      }, (payload) => {
+        const revocation = payload.new as { group_id?: string; user_id?: string } | null;
+        if (
+          !revocation ||
+          revocation.user_id !== userId ||
+          revocation.group_id !== selectedGroupId
+        ) return;
+
+        setLiveModalOpen(false);
+        setMessages([]);
+        setLiveSession(null);
+        setPendingMembers([]);
+        setActiveMembers([]);
+        setMemberships((previous) => previous.filter((membership) => !(
+          membership.group_id === selectedGroupId && membership.user_id === userId
+        )));
+        setSelectedGroupId(null);
+        setError(t.membershipRevoked);
       })
       .on("postgres_changes", {
         event: "INSERT", schema: "public", table: "community_message_reads",
