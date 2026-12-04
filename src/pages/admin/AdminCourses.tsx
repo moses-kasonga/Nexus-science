@@ -9,7 +9,6 @@ function CourseForm({ initial, busy, onSave, onCancel, disciplines, subdisciplin
     ?? disciplines.find((item) => item.name_fr.toLocaleLowerCase() === initial?.category?.trim().toLocaleLowerCase());
   const [disciplineSlug, setDisciplineSlug] = useState(matchedInitialDiscipline?.slug ?? disciplines[0]?.slug ?? "");
   const [subdisciplineSlug, setSubdisciplineSlug] = useState(initial?.subdiscipline_slug ?? "");
-  const selectedDiscipline = disciplines.find((item) => item.slug === disciplineSlug) ?? null;
   const availableSubdisciplines = subdisciplines.filter((item) => item.discipline_slug === disciplineSlug);
   const t = useT({fr:{edit:"Modifier le cours",create:"Nouveau cours",name:"Nom du cours",category:"Discipline",subdiscipline:"Sous-discipline",description:"Description",published:"Publié (visible par tout le monde)",save:"Enregistrer",cancel:"Annuler"},en:{edit:"Edit course",create:"New course",name:"Course name",category:"Discipline",subdiscipline:"Subdiscipline",description:"Description",published:"Published (visible to everyone)",save:"Save",cancel:"Cancel"},pt:{edit:"Editar curso",create:"Novo curso",name:"Nome do curso",category:"Disciplina",subdiscipline:"Subdisciplina",description:"Descrição",published:"Publicado (visível para todos)",save:"Guardar",cancel:"Cancelar"},es:{edit:"Editar curso",create:"Nuevo curso",name:"Nombre del curso",category:"Disciplina",subdiscipline:"Subdisciplina",description:"Descripción",published:"Publicado (visible para todos)",save:"Guardar",cancel:"Cancelar"}});
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -178,6 +177,11 @@ export default function AdminCourses({ adminId }: { adminId: string }) {
         {activeCourses.map((course) => {
           const assigned = course.course_teachers.map((item) => item.teacher_id);
           const available = teachers.filter((teacher) => !assigned.includes(teacher.id));
+          const discipline = disciplines.find((item) => item.slug === course.discipline_slug)
+            ?? disciplines.find((item) => item.name_fr.toLocaleLowerCase() === course.category.trim().toLocaleLowerCase()
+              || item.name_en.toLocaleLowerCase() === course.category.trim().toLocaleLowerCase());
+          const subdiscipline = discipline ? subdisciplines.find((item) => item.discipline_slug === discipline.slug
+            && (item.slug === course.subdiscipline_slug || item.name_fr.toLocaleLowerCase() === (course.subcategory ?? "").trim().toLocaleLowerCase())) : undefined;
           return (
             <li key={course.id} className="panel">
               <div className="row between">
@@ -187,7 +191,14 @@ export default function AdminCourses({ adminId }: { adminId: string }) {
               {course.description && <p className="muted">{course.description}</p>}
               <div className="row">
                 <button className="btn small" disabled={busy} onClick={() => setEditing(course)}>{t.edit}</button>
-                <button className="btn small" disabled={busy} onClick={() => void run(() => saveCourse({ id: course.id, name: course.name, category: course.category, description: course.description ?? "", published: !course.published }, adminId))}>{course.published ? t.unpublish : t.publish}</button>
+                <button className="btn small" disabled={busy || !discipline} onClick={() => {
+                  if (!discipline) { setError("Rattachez d’abord cette formation à une discipline du catalogue."); return; }
+                  void run(() => saveCourse({
+                    id: course.id, name: course.name, category: discipline.name_fr,
+                    subcategory: subdiscipline?.name_fr ?? "", discipline_slug: discipline.slug,
+                    subdiscipline_slug: subdiscipline?.slug ?? null, description: course.description ?? "", published: !course.published,
+                  }, adminId));
+                }}>{course.published ? t.unpublish : t.publish}</button>
                 <button
                   className="btn small"
                   disabled={busy}
