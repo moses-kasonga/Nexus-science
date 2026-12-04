@@ -245,7 +245,7 @@ async function fetchCommunityMessagePage(
   const hasMore = rawRows.length > COMMUNITY_MESSAGE_PAGE_SIZE;
   const selectedRows = rawRows.slice(0, COMMUNITY_MESSAGE_PAGE_SIZE);
   const lastRawRow = selectedRows[selectedRows.length - 1];
-  const cursor = lastRawRow
+  const pageCursor = lastRawRow
     ? { created_at: lastRawRow.created_at, id: lastRawRow.id }
     : null;
   const pageRows = selectedRows.reverse();
@@ -264,7 +264,7 @@ async function fetchCommunityMessagePage(
   return {
     rows: enrichedRows.filter((message) => !hiddenIds.has(message.id) && !message.deleted_at),
     hasMore,
-    cursor
+    cursor: pageCursor
   };
 }
 
