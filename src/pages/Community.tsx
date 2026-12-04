@@ -344,12 +344,40 @@ function CommunityAudioPlayer({ storagePath, label, unavailableLabel }: { storag
     return () => { cancelled = true; };
   }, [storagePath]);
 
+  useEffect(() => {
+    if (!playing) return;
+    let frame = 0;
+    const syncProgress = () => {
+      const audio = audioRef.current;
+      if (audio) {
+        setCurrentTime(audio.currentTime || 0);
+        if (Number.isFinite(audio.duration) && audio.duration > 0) setDuration(audio.duration);
+      }
+      frame = window.requestAnimationFrame(syncProgress);
+    };
+    frame = window.requestAnimationFrame(syncProgress);
+    return () => window.cancelAnimationFrame(frame);
+  }, [playing]);
+
+  const syncAudioDuration = (audio: HTMLAudioElement) => {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      setDuration(audio.duration);
+      return;
+    }
+    if (audio.seekable.length > 0) {
+      const seekableEnd = audio.seekable.end(audio.seekable.length - 1);
+      if (Number.isFinite(seekableEnd) && seekableEnd > 0) setDuration(seekableEnd);
+    }
+  };
+
   const togglePlayback = async () => {
     const audio = audioRef.current;
     if (!audio) return;
     try {
-      if (audio.paused) await audio.play();
-      else audio.pause();
+      if (audio.paused) {
+        audio.load();
+        await audio.play();
+      } else audio.pause();
     } catch {
       setPlaying(false);
     }
@@ -364,9 +392,15 @@ function CommunityAudioPlayer({ storagePath, label, unavailableLabel }: { storag
             <audio
               ref={audioRef}
               src={signedUrl}
-              preload="metadata"
-              onLoadedMetadata={(event) => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
-              onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+              preload="auto"
+              onLoadedMetadata={(event) => syncAudioDuration(event.currentTarget)}
+              onDurationChange={(event) => syncAudioDuration(event.currentTarget)}
+              onLoadedData={(event) => syncAudioDuration(event.currentTarget)}
+              onCanPlay={(event) => syncAudioDuration(event.currentTarget)}
+              onTimeUpdate={(event) => {
+                setCurrentTime(event.currentTarget.currentTime);
+                syncAudioDuration(event.currentTarget);
+              }}
               onPlay={() => setPlaying(true)}
               onPause={() => setPlaying(false)}
               onEnded={() => { setPlaying(false); setCurrentTime(0); }}
@@ -388,7 +422,7 @@ function CommunityAudioPlayer({ storagePath, label, unavailableLabel }: { storag
               }}
               aria-label="Progression du message vocal"
             />
-            <span className="community-audio-duration">{formatAudioDuration((playing || currentTime > 0 ? currentTime : duration) * 1000)}</span>
+            <span className="community-audio-duration">{formatAudioDuration((duration > 0 ? duration : currentTime) * 1000)}</span>
           </>
         ) : <span className="community-audio-unavailable">{unavailableLabel}</span>}
     </div>
