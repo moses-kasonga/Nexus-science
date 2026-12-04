@@ -1252,11 +1252,41 @@ export default function CommunityPage() {
       setIsRecording(false);
       setRecordingMode("idle");
 
-      const errorName = cause instanceof DOMException ? cause.name : "";
+      const errorName = cause instanceof DOMException ? cause.name : cause instanceof Error ? cause.name : "UnknownError";
+      const errorMessage = cause instanceof Error ? cause.message : String(cause);
+      const errorConstraint = cause instanceof DOMException && "constraint" in cause
+        ? String((cause as DOMException & { constraint?: string }).constraint || "")
+        : "";
+      let permissionState = "unknown";
+      try {
+        if (navigator.permissions?.query) {
+          const permission = await navigator.permissions.query({ name: "microphone" as PermissionName });
+          permissionState = permission.state;
+        }
+      } catch {
+        permissionState = "unsupported";
+      }
+      let audioInputCount = "unknown";
+      try {
+        if (navigator.mediaDevices?.enumerateDevices) {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          audioInputCount = String(devices.filter((device) => device.kind === "audioinput").length);
+        }
+      } catch {
+        audioInputCount = "unavailable";
+      }
+      const diagnostics = [
+        "name=" + errorName,
+        "permission=" + permissionState,
+        "audioInputs=" + audioInputCount,
+        "secureContext=" + String(window.isSecureContext),
+        errorConstraint ? "constraint=" + errorConstraint : "",
+        errorMessage ? "detail=" + errorMessage : ""
+      ].filter(Boolean).join(" · ");
       setError(
-        errorName === "NotAllowedError" || errorName === "SecurityError"
+        (errorName === "NotAllowedError" || errorName === "SecurityError"
           ? t.voicePermissionError
-          : cause instanceof Error ? cause.message : t.error
+          : cause instanceof Error ? cause.message : t.error) + " [" + diagnostics + "]"
       );
     } finally {
       if (startToken === audioStartTokenRef.current) setStartingAudio(false);
