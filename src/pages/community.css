@@ -1360,3 +1360,79 @@
     line-height: 1.5;
   }
 }
+
+
+/* Shared profile entry and sender identity across mobile, tablet and desktop. */
+.community-hero-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+.community-profile-entry {
+  min-height: 42px;
+  white-space: nowrap;
+}
+.community-preferences-prompt {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px 18px;
+  text-align: left;
+  line-height: 1.5;
+}
+.community-message-author {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  margin-bottom: 6px;
+}
+.community-message-author strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.community-avatar {
+  position: relative;
+  display: inline-grid;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #173e49, #10252d);
+  color: #72cbd0;
+  font-size: .72rem;
+  font-weight: 850;
+  letter-spacing: .02em;
+}
+.community-avatar img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  background: var(--surface);
+}
+
+@media (max-width: 767px) {
+  /* On mobile, the existing bottom tab remains the single profile entry point. */
+  .community-profile-entry { display: none; }
+  .community-preferences-prompt {
+    padding: 12px 14px;
+    margin-block: 8px 12px;
+    border-radius: 14px;
+  }
+}
+
+@media (min-width: 768px) {
+  .community-preferences-prompt {
+    margin-block: 12px 18px;
+  }
+}
