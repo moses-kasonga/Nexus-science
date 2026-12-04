@@ -1540,3 +1540,44 @@
     border-radius: 22px 22px 0 0;
   }
 }
+
+
+/* Live revision identities: compact avatars, names and initials fallback. */
+.community-live-person,
+.community-live-message-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.community-live-person { margin-top: 8px; }
+.community-live-message-author { margin-bottom: 5px; }
+.community-live-person > span:last-child,
+.community-live-message-author strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.community-live-avatar {
+  position: relative;
+  display: inline-grid;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #173e49, #10252d);
+  color: #72cbd0;
+  font-size: .68rem;
+  font-weight: 800;
+}
+.community-live-avatar img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
