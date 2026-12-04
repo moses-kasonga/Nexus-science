@@ -450,6 +450,14 @@ export default function CommunityPage() {
     }
   }, [userId, t.error]);
 
+  useEffect(() => {
+    if (!selectedGroupId) {
+      setMessageReadCounts({});
+      return;
+    }
+    void loadMessageReadCounts(selectedGroupId, messages.map((message) => message.id));
+  }, [selectedGroupId, messages, loadMessageReadCounts]);
+
   const markMessagesRead = useCallback(async (groupId: string, messageIds: string[]) => {
     if (!userId || messageIds.length === 0) return;
     const uniqueIds = Array.from(new Set(messageIds)).filter((id) => !observedReadMessageIds.current.has(id));
