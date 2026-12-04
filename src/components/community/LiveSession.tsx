@@ -4,13 +4,14 @@ import { useLanguage } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
 
 type Props = { groupId: string; sessionId: string; onClose: () => void };
+type PublicProfile = { first_name: string | null; last_name: string | null; avatar_url: string | null };
 type Participant = {
   user_id: string; is_speaker: boolean; joined_at: string; last_seen_at: string;
-  profiles?: { first_name: string | null; last_name: string | null } | null;
+  profiles?: PublicProfile | null;
 };
 type LiveMessage = {
   id: string; user_id: string | null; type: string; content: string; created_at: string;
-  profiles?: { first_name: string | null; last_name: string | null } | null;
+  profiles?: PublicProfile | null;
 };
 type SessionRow = { id: string; group_id: string; host_id: string | null; title: string; status: "live" | "ended"; started_at: string };
 
@@ -57,8 +58,46 @@ const labels = {
   }
 } as const;
 
-function personName(person?: { first_name: string | null; last_name: string | null } | null) {
+function personName(person?: PublicProfile | null) {
   return [person?.first_name, person?.last_name].filter(Boolean).join(" ").trim() || "NEXUS member";
+}
+
+function safeAvatarUrl(value?: string | null) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function avatarInitials(person?: PublicProfile | null) {
+  const initials = [person?.first_name, person?.last_name]
+    .map((value) => value?.trim().charAt(0) ?? "")
+    .filter(Boolean)
+    .join("")
+    .toLocaleUpperCase();
+  return initials || "NX";
+}
+
+async function fetchCommunityProfiles(groupId: string, userIds: string[]) {
+  const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return new Map<string, PublicProfile>();
+  const { data, error } = await supabase.rpc("get_community_message_authors", {
+    p_group_id: groupId,
+    p_user_ids: uniqueIds
+  });
+  if (error) throw error;
+  const profiles = new Map<string, PublicProfile>();
+  for (const row of (data ?? []) as (PublicProfile & { user_id: string })[]) {
+    profiles.set(row.user_id, {
+      first_name: row.first_name,
+      last_name: row.last_name,
+      avatar_url: row.avatar_url
+    });
+  }
+  return profiles;
 }
 
 export default function LiveSession({ groupId, sessionId, onClose }: Props) {
@@ -84,22 +123,34 @@ export default function LiveSession({ groupId, sessionId, onClose }: Props) {
   const canEnd = Boolean(userId && liveSession && (liveSession.host_id === userId || isModerator));
 
   const loadParticipants = useCallback(async () => {
-    const cutoff = new Date(Date.now() - 90_000).toISOString();
-    const { data, error: loadError } = await supabase.from("live_participants")
-      .select("user_id,is_speaker,joined_at,last_seen_at,profiles(first_name,last_name)")
-      .eq("session_id", sessionId).is("left_at", null).gt("last_seen_at", cutoff)
-      .order("joined_at", { ascending: true });
-    if (loadError) { setError(loadError.message); return; }
-    setParticipants((data ?? []) as unknown as Participant[]);
-  }, [sessionId]);
+    try {
+      const cutoff = new Date(Date.now() - 90_000).toISOString();
+      const { data, error: loadError } = await supabase.from("live_participants")
+        .select("user_id,is_speaker,joined_at,last_seen_at")
+        .eq("session_id", sessionId).is("left_at", null).gt("last_seen_at", cutoff)
+        .order("joined_at", { ascending: true });
+      if (loadError) throw loadError;
+      const rows = (data ?? []) as Omit<Participant, "profiles">[];
+      const profiles = await fetchCommunityProfiles(groupId, rows.map((row) => row.user_id));
+      setParticipants(rows.map((row) => ({ ...row, profiles: profiles.get(row.user_id) ?? null })));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to load participants.");
+    }
+  }, [groupId, sessionId]);
 
   const loadMessages = useCallback(async () => {
-    const { data, error: loadError } = await supabase.from("community_messages")
-      .select("id,user_id,type,content,created_at,profiles!community_messages_user_id_fkey(first_name,last_name)")
-      .eq("group_id", groupId).eq("session_id", sessionId)
-      .order("created_at", { ascending: true }).limit(100);
-    if (loadError) { setError(loadError.message); return; }
-    setMessages((data ?? []) as unknown as LiveMessage[]);
+    try {
+      const { data, error: loadError } = await supabase.from("community_messages")
+        .select("id,user_id,type,content,created_at")
+        .eq("group_id", groupId).eq("session_id", sessionId)
+        .order("created_at", { ascending: true }).limit(100);
+      if (loadError) throw loadError;
+      const rows = (data ?? []) as LiveMessage[];
+      const profiles = await fetchCommunityProfiles(groupId, rows.map((row) => row.user_id ?? ""));
+      setMessages(rows.map((row) => ({ ...row, profiles: row.user_id ? profiles.get(row.user_id) ?? null : null })));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to load live messages.");
+    }
   }, [groupId, sessionId]);
 
   const refreshSession = useCallback(async () => {
@@ -154,14 +205,24 @@ export default function LiveSession({ groupId, sessionId, onClose }: Props) {
         }, async (payload) => {
           const row = payload.new as { id?: string } | null;
           if (!row?.id) return;
-          const { data } = await supabase.from("community_messages")
-            .select("id,session_id,user_id,type,content,created_at,profiles!community_messages_user_id_fkey(first_name,last_name)")
-            .eq("id", row.id).maybeSingle();
-          if (!data || data.session_id !== sessionId) return;
-          setMessages((previous) => {
-            const next = previous.filter((message) => message.id !== data.id);
-            return [...next, data as unknown as LiveMessage].sort((a, b) => a.created_at.localeCompare(b.created_at));
-          });
+          try {
+            const { data, error: messageError } = await supabase.from("community_messages")
+              .select("id,session_id,user_id,type,content,created_at")
+              .eq("id", row.id).maybeSingle();
+            if (messageError) throw messageError;
+            if (!data || data.session_id !== sessionId) return;
+            const profiles = await fetchCommunityProfiles(groupId, data.user_id ? [data.user_id] : []);
+            const message = {
+              ...data,
+              profiles: data.user_id ? profiles.get(data.user_id) ?? null : null
+            } as LiveMessage;
+            setMessages((previous) => {
+              const next = previous.filter((item) => item.id !== message.id);
+              return [...next, message].sort((a, b) => a.created_at.localeCompare(b.created_at));
+            });
+          } catch (cause) {
+            setError(cause instanceof Error ? cause.message : "Unable to load the new message.");
+          }
         })
         .on("postgres_changes", {
           event: "*", schema: "public", table: "live_participants",
@@ -262,10 +323,13 @@ export default function LiveSession({ groupId, sessionId, onClose }: Props) {
             <div className="community-live-roster">
               <strong>{participants.length} {t.participants}</strong>
               {participants.length === 0 ? <span>{t.noParticipants}</span> : participants.map((participant) => (
-                <span key={participant.user_id}>
-                  {personName(participant.profiles)}
-                  {participant.user_id === userId ? " · " + t.you : ""}
-                  {participant.is_speaker ? " · " + t.speaker : ""}
+                <span className="community-live-person" key={participant.user_id}>
+                  <span className="community-live-avatar" aria-hidden="true">
+                    {safeAvatarUrl(participant.profiles?.avatar_url) ? (
+                      <img src={safeAvatarUrl(participant.profiles?.avatar_url) ?? undefined} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+                    ) : <span>{avatarInitials(participant.profiles)}</span>}
+                  </span>
+                  <span>{personName(participant.profiles)}{participant.user_id === userId ? " · " + t.you : ""}{participant.is_speaker ? " · " + t.speaker : ""}</span>
                 </span>
               ))}
             </div>
@@ -276,7 +340,14 @@ export default function LiveSession({ groupId, sessionId, onClose }: Props) {
             <div className="community-live-messages" aria-live="polite">
               {messages.length === 0 ? <p className="community-muted">{t.noMessages}</p> : messages.map((message) => (
                 <article className={"community-live-message" + (message.user_id === userId ? " mine" : "")} key={message.id}>
-                  <strong>{message.user_id === userId ? t.you : personName(message.profiles)}</strong>
+                  <div className="community-live-message-author">
+                    <span className="community-live-avatar" aria-hidden="true">
+                      {safeAvatarUrl(message.profiles?.avatar_url) ? (
+                        <img src={safeAvatarUrl(message.profiles?.avatar_url) ?? undefined} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+                      ) : <span>{avatarInitials(message.profiles)}</span>}
+                    </span>
+                    <strong>{message.user_id === userId ? t.you : personName(message.profiles)}</strong>
+                  </div>
                   <p>{message.content}</p>
                   <time>{new Date(message.created_at).toLocaleTimeString(language === "fr" ? "fr-FR" : language === "pt" ? "pt-PT" : language === "es" ? "es-ES" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</time>
                 </article>
