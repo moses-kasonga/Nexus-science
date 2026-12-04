@@ -37,6 +37,77 @@ export default function Account() {
   const [avatarError, setAvatarError] = useState("");
   const [avatarNotice, setAvatarNotice] = useState("");
   const avatarInput = useRef<HTMLInputElement>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [cropPreviewUrl, setCropPreviewUrl] = useState("");
+  const [cropZoom, setCropZoom] = useState(1);
+  const [cropX, setCropX] = useState(50);
+  const [cropY, setCropY] = useState(35);
+
+  const closeCrop = () => {
+    if (cropPreviewUrl) URL.revokeObjectURL(cropPreviewUrl);
+    setCropPreviewUrl("");
+    setCropFile(null);
+    setCropZoom(1);
+    setCropX(50);
+    setCropY(35);
+    if (avatarInput.current) avatarInput.current.value = "";
+  };
+
+  const prepareAvatarCrop = (file: File) => {
+    setAvatarError("");
+    setAvatarNotice("");
+    if (!AVATAR_TYPES[file.type]) {
+      setAvatarError(t.avatarInvalidType);
+      return;
+    }
+    if (file.size <= 0 || file.size > AVATAR_MAX_BYTES) {
+      setAvatarError(t.avatarTooLarge);
+      return;
+    }
+    if (cropPreviewUrl) URL.revokeObjectURL(cropPreviewUrl);
+    setCropFile(file);
+    setCropPreviewUrl(URL.createObjectURL(file));
+    setCropZoom(1);
+    setCropX(50);
+    setCropY(35);
+  };
+
+  const confirmAvatarCrop = async () => {
+    if (!cropFile || !cropPreviewUrl) return;
+    setAvatarError("");
+    setAvatarBusy(true);
+    try {
+      const image = new Image();
+      image.src = cropPreviewUrl;
+      await image.decode();
+      const size = 512;
+      const baseScale = Math.max(size / image.naturalWidth, size / image.naturalHeight);
+      const drawWidth = image.naturalWidth * baseScale;
+      const drawHeight = image.naturalHeight * baseScale;
+      const left = size / 2 + ((size - drawWidth) * cropX / 100 - size / 2) * cropZoom;
+      const top = size / 2 + ((size - drawHeight) * cropY / 100 - size / 2) * cropZoom;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error(t.avatarCropError);
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, size, size);
+      context.drawImage(image, left, top, drawWidth * cropZoom, drawHeight * cropZoom);
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((value) => value ? resolve(value) : reject(new Error(t.avatarCropError)), "image/jpeg", 0.88);
+      });
+      const croppedFile = new File([blob], "nexus-profile-photo.jpg", {
+        type: "image/jpeg",
+        lastModified: Date.now()
+      });
+      closeCrop();
+      await uploadAvatar(croppedFile);
+    } catch (cause) {
+      setAvatarError(cause instanceof Error ? cause.message : t.avatarCropError);
+      setAvatarBusy(false);
+    }
+  };
 
   useEffect(() => {
     setAvatarUrl(profile?.avatar_url ?? null);
@@ -180,7 +251,7 @@ export default function Account() {
               accept="image/jpeg,image/png,image/webp"
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
-                if (file) void uploadAvatar(file);
+                if (file) prepareAvatarCrop(file);
               }}
               aria-label={t.avatarChoose}
             />
@@ -199,6 +270,42 @@ export default function Account() {
       {profile?.role === "teacher" && <p><Link className="btn primary" to="/enseignant">{t.goTeacher}</Link></p>}
       {profile?.role === "student" && <p><Link className="btn" to="/espace-etudiant">{t.studentSpace}</Link></p>}
       <p><Link className="btn" to="/">{t.seeCourses}</Link></p>
+
+      {cropPreviewUrl && (
+        <div className="avatar-crop-backdrop" role="presentation" onClick={(event) => {
+          if (event.target === event.currentTarget && !avatarBusy) closeCrop();
+        }}>
+          <section className="avatar-crop-dialog" role="dialog" aria-modal="true" aria-labelledby="avatar-crop-title">
+            <div className="avatar-crop-heading">
+              <h2 id="avatar-crop-title">{t.avatarCropTitle}</h2>
+              <button className="btn" type="button" disabled={avatarBusy} onClick={closeCrop}>{t.cancel}</button>
+            </div>
+            <p>{t.avatarCropDescription}</p>
+            <div className="avatar-crop-preview">
+              <img src={cropPreviewUrl} alt={t.avatarCropPreview}
+                style={{ objectFit: "cover", objectPosition: cropX + "% " + cropY + "%", transform: "scale(" + cropZoom + ")" }} />
+            </div>
+            <label className="avatar-crop-control">
+              <span>{t.avatarCropZoom}</span>
+              <input type="range" min="1" max="3" step="0.05" value={cropZoom} onChange={(event) => setCropZoom(Number(event.target.value))} />
+            </label>
+            <label className="avatar-crop-control">
+              <span>{t.avatarCropHorizontal}</span>
+              <input type="range" min="0" max="100" value={cropX} onChange={(event) => setCropX(Number(event.target.value))} />
+            </label>
+            <label className="avatar-crop-control">
+              <span>{t.avatarCropVertical}</span>
+              <input type="range" min="0" max="100" value={cropY} onChange={(event) => setCropY(Number(event.target.value))} />
+            </label>
+            <div className="avatar-crop-actions">
+              <button className="btn" type="button" disabled={avatarBusy} onClick={() => { setCropZoom(1); setCropX(50); setCropY(35); }}>{t.avatarCropReset}</button>
+              <button className="btn primary" type="button" disabled={avatarBusy} onClick={() => void confirmAvatarCrop()}>
+                {avatarBusy ? t.avatarProcessing : t.avatarCropSave}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </section>
   );
 }
