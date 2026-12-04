@@ -73,4 +73,4 @@ using (
 grant update (avatar_url) on public.profiles to authenticated;
 
 comment on column public.profiles.avatar_url is
-  'Public URL of the account owner's profile photo stored in profile-avatars.';
+  $comment$Public URL of the account owner's profile photo stored in profile-avatars.$comment$;
