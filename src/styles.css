@@ -582,3 +582,67 @@ html[data-theme="dark"] .public-menu-backdrop{background:rgba(0,0,0,.62)}
 .student-logout-button{width:100%;border:0;background:transparent;color:#f3b7b7;text-align:left;font:inherit;cursor:pointer}.student-logout-button:hover{color:#fff;text-decoration:underline}.student-logout-button:focus-visible{outline:2px solid #75c7c4;outline-offset:4px;border-radius:4px}
 
 .menu-auth-action{display:block;width:100%;padding:10px 8px;border:0;border-radius:9px;background:transparent;color:var(--ink);text-align:left;font:inherit;font-weight:600;cursor:pointer}.menu-auth-action:hover{background:var(--soft);color:var(--brand)}.menu-auth-action:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+
+/* Account profile photo management */
+.account-avatar-card {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  margin: 22px 0;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.account-avatar-preview {
+  display: grid;
+  width: 112px;
+  height: 112px;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #173e49, #10252d);
+  color: #72cbd0;
+  font-size: 2rem;
+  font-weight: 850;
+}
+.account-avatar-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.account-avatar-content { min-width: 0; }
+.account-avatar-content h2 { margin: 0 0 7px; font-size: 1.15rem; }
+.account-avatar-content p { margin: 6px 0; }
+.account-avatar-visibility,.account-avatar-hint { color: var(--muted); font-size: .84rem; line-height: 1.5; }
+.account-avatar-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 13px; }
+.account-avatar-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.account-avatar-message { margin: 10px 0 0; font-size: .86rem; line-height: 1.45; overflow-wrap: anywhere; }
+.account-avatar-message.error { color: var(--err-ink); }
+.account-avatar-message.success { color: var(--ok-ink); }
+@media (max-width: 600px) {
+  .account-avatar-card {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+    padding: 18px 15px;
+  }
+  .account-avatar-preview { width: 104px; height: 104px; }
+  .account-avatar-actions { justify-content: center; }
+  .account-avatar-actions .btn { min-height: 42px; }
+}
