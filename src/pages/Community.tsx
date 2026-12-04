@@ -1325,9 +1325,20 @@ export default function CommunityPage() {
                           aria-haspopup="dialog"
                           onClick={() => void openMessageReadDetails(message)}
                         >
-                          {messageReadCounts[message.id]
-                            ? t.readByMembers.replace("{count}", String(messageReadCounts[message.id]))
-                            : t.sentStatus}
+                          <span
+                            className={"community-read-checks" + (messageReadCounts[message.id] ? " is-read" : "")}
+                            aria-hidden="true"
+                          >
+                            ✓✓
+                          </span>
+                          {messageReadCounts[message.id] > 0 && (
+                            <span className="community-message-read-count">
+                              {t.readByMembers.replace("{count}", String(messageReadCounts[message.id]))}
+                            </span>
+                          )}
+                          {messageReadCounts[message.id] === 0 && (
+                            <span className="community-message-read-count">{t.sentStatus}</span>
+                          )}
                         </button>
                       )}
                     </article>
