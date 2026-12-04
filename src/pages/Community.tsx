@@ -31,6 +31,7 @@ type LiveSessionInfo = { id: string; host_id: string | null; title: string; stat
 
 const COMMUNITY_MESSAGE_PAGE_SIZE = 50;
 type CommunityMessageCursor = Pick<CommunityMessage, "created_at" | "id">;
+type CommunityMessageRead = { message_id: string; user_id: string };
 
 const copy = {
   fr: {
@@ -56,7 +57,7 @@ const copy = {
     sessionError: "Impossible d'ouvrir la Révision Live.", pendingCount: "en attente", allSubjects: "Toutes les matières",
     titleLive: "Révision", livePhase: "Phase 1 · Questions et réponses en temps réel · Sans audio ni vidéo",
     attachmentComing: "Images et PDF · 10 Mo maximum", attach: "Joindre", uploading: "Envoi…", retryUpload: "Finaliser l’envoi",
-    messageActions: "Actions du message", editMessage: "Modifier", deleteForMe: "Supprimer pour moi", deleteForEveryone: "Supprimer pour tout le monde", cancel: "Annuler", saveEdit: "Enregistrer", editedTag: "modifié", deletedMessage: "Ce message a été supprimé.", confirmDeleteMessage: "Supprimer ce message pour tout le monde ?", messageEdited: "Message modifié pour tous.", messageDeletedForMe: "Message supprimé de ta discussion.", messageDeletedForEveryone: "Message supprimé pour tout le monde.", deletedAttachmentCleanupPending: "Message supprimé pour tous. Le fichier privé est inaccessible, mais son nettoyage doit être réessayé."
+    messageActions: "Actions du message", editMessage: "Modifier", deleteForMe: "Supprimer pour moi", deleteForEveryone: "Supprimer pour tout le monde", cancel: "Annuler", saveEdit: "Enregistrer", editedTag: "modifié", deletedMessage: "Ce message a été supprimé.", confirmDeleteMessage: "Supprimer ce message pour tout le monde ?", messageEdited: "Message modifié pour tous.", messageDeletedForMe: "Message supprimé de ta discussion.", messageDeletedForEveryone: "Message supprimé pour tout le monde.", deletedAttachmentCleanupPending: "Message supprimé pour tous. Le fichier privé est inaccessible, mais son nettoyage doit être réessayé.", sentStatus: "Envoyé", readByMembers: "Lu par {count}"
   },
   en: {
     eyebrow: "NEXUS COMMUNITY", title: "Study with the world", intro: "Learn, exchange ideas and grow with a scientific community.",
@@ -81,7 +82,7 @@ const copy = {
     sessionError: "Unable to open Live revision.", pendingCount: "pending", allSubjects: "All subjects",
     titleLive: "Revision", livePhase: "Phase 1 · Real-time questions and answers · No audio or video",
     attachmentComing: "Images and PDF · 10 MB maximum", attach: "Attach", uploading: "Uploading…", retryUpload: "Finalize upload",
-    messageActions: "Message actions", editMessage: "Edit", deleteForMe: "Delete for me", deleteForEveryone: "Delete for everyone", cancel: "Cancel", saveEdit: "Save", editedTag: "edited", deletedMessage: "This message was deleted.", confirmDeleteMessage: "Delete this message for everyone?", messageEdited: "Message updated for everyone.", messageDeletedForMe: "Message removed from your chat.", messageDeletedForEveryone: "Message deleted for everyone.", deletedAttachmentCleanupPending: "Message deleted for everyone. The private file is inaccessible, but its cleanup must be retried."
+    messageActions: "Message actions", editMessage: "Edit", deleteForMe: "Delete for me", deleteForEveryone: "Delete for everyone", cancel: "Cancel", saveEdit: "Save", editedTag: "edited", deletedMessage: "This message was deleted.", confirmDeleteMessage: "Delete this message for everyone?", messageEdited: "Message updated for everyone.", messageDeletedForMe: "Message removed from your chat.", messageDeletedForEveryone: "Message deleted for everyone.", deletedAttachmentCleanupPending: "Message deleted for everyone. The private file is inaccessible, but its cleanup must be retried.", sentStatus: "Sent", readByMembers: "Read by {count}"
   },
   pt: {
     eyebrow: "NEXUS COMMUNITY", title: "Estuda com o mundo", intro: "Aprende, partilha ideias e evolui com uma comunidade científica.",
@@ -106,7 +107,7 @@ const copy = {
     sessionError: "Não foi possível abrir a Revisão Live.", pendingCount: "pendentes", allSubjects: "Todas as disciplinas",
     titleLive: "Revisão", livePhase: "Fase 1 · Perguntas e respostas em tempo real · Sem áudio ou vídeo",
     attachmentComing: "Imagens e PDF · máximo de 10 MB", attach: "Anexar", uploading: "A enviar…", retryUpload: "Finalizar envio",
-    messageActions: "Ações da mensagem", editMessage: "Editar", deleteForMe: "Eliminar para mim", deleteForEveryone: "Eliminar para todos", cancel: "Cancelar", saveEdit: "Guardar", editedTag: "editada", deletedMessage: "Esta mensagem foi eliminada.", confirmDeleteMessage: "Eliminar esta mensagem para todos?", messageEdited: "Mensagem atualizada para todos.", messageDeletedForMe: "Mensagem removida da tua conversa.", messageDeletedForEveryone: "Mensagem eliminada para todos.", deletedAttachmentCleanupPending: "Mensagem eliminada para todos. O ficheiro privado está inacessível, mas a limpeza deve ser repetida."
+    messageActions: "Ações da mensagem", editMessage: "Editar", deleteForMe: "Eliminar para mim", deleteForEveryone: "Eliminar para todos", cancel: "Cancelar", saveEdit: "Guardar", editedTag: "editada", deletedMessage: "Esta mensagem foi eliminada.", confirmDeleteMessage: "Eliminar esta mensagem para todos?", messageEdited: "Mensagem atualizada para todos.", messageDeletedForMe: "Mensagem removida da tua conversa.", messageDeletedForEveryone: "Mensagem eliminada para todos.", deletedAttachmentCleanupPending: "Mensagem eliminada para todos. O ficheiro privado está inacessível, mas a limpeza deve ser repetida.", sentStatus: "Enviada", readByMembers: "Lida por {count}"
   },
   es: {
     eyebrow: "NEXUS COMMUNITY", title: "Estudia con el mundo", intro: "Aprende, comparte ideas y progresa con una comunidad científica.",
@@ -131,7 +132,7 @@ const copy = {
     sessionError: "No se pudo abrir la Revisión Live.", pendingCount: "pendientes", allSubjects: "Todas las materias",
     titleLive: "Revisión", livePhase: "Fase 1 · Preguntas y respuestas en tiempo real · Sin audio ni vídeo",
     attachmentComing: "Imágenes y PDF · máximo de 10 MB", attach: "Adjuntar", uploading: "Subiendo…", retryUpload: "Finalizar envío",
-    messageActions: "Acciones del mensaje", editMessage: "Editar", deleteForMe: "Eliminar para mí", deleteForEveryone: "Eliminar para todos", cancel: "Cancelar", saveEdit: "Guardar", editedTag: "editado", deletedMessage: "Este mensaje fue eliminado.", confirmDeleteMessage: "¿Eliminar este mensaje para todos?", messageEdited: "Mensaje actualizado para todos.", messageDeletedForMe: "Mensaje eliminado de tu conversación.", messageDeletedForEveryone: "Mensaje eliminado para todos.", deletedAttachmentCleanupPending: "Mensaje eliminado para todos. El archivo privado no es accesible, pero su limpieza debe reintentarse."
+    messageActions: "Acciones del mensaje", editMessage: "Editar", deleteForMe: "Eliminar para mí", deleteForEveryone: "Eliminar para todos", cancel: "Cancelar", saveEdit: "Guardar", editedTag: "editado", deletedMessage: "Este mensaje fue eliminado.", confirmDeleteMessage: "¿Eliminar este mensaje para todos?", messageEdited: "Mensaje actualizado para todos.", messageDeletedForMe: "Mensaje eliminado de tu conversación.", messageDeletedForEveryone: "Mensaje eliminado para todos.", deletedAttachmentCleanupPending: "Mensaje eliminado para todos. El archivo privado no es accesible, pero su limpieza debe reintentarse.", sentStatus: "Enviado", readByMembers: "Leído por {count}"
   }
 } as const;
 
@@ -296,6 +297,9 @@ export default function CommunityPage() {
   const [creatingGroup, setCreatingGroup] = useState(false);
 
   const [messages, setMessages] = useState<CommunityMessage[]>([]);
+  const [messageReadCounts, setMessageReadCounts] = useState<Record<string, number>>({});
+  const messageListRef = useRef<HTMLDivElement | null>(null);
+  const observedReadMessageIds = useRef<Set<string>>(new Set());
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [olderMessageCursor, setOlderMessageCursor] = useState<CommunityMessageCursor | null>(null);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -416,6 +420,81 @@ export default function CommunityPage() {
     }
   }, [userId, t.error]);
 
+  const loadMessageReadCounts = useCallback(async (groupId: string, messageIds: string[]) => {
+    if (!userId || messageIds.length === 0) {
+      setMessageReadCounts({});
+      return;
+    }
+    try {
+      const { data, error: readsError } = await supabase
+        .from("community_message_reads")
+        .select("message_id,user_id")
+        .eq("group_id", groupId)
+        .in("message_id", messageIds)
+        .neq("user_id", userId);
+      if (readsError) throw readsError;
+      const counts: Record<string, number> = {};
+      for (const row of (data ?? []) as CommunityMessageRead[]) {
+        counts[row.message_id] = (counts[row.message_id] ?? 0) + 1;
+      }
+      setMessageReadCounts(counts);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      // Keep the chat responsive; receipt counts are supplementary metadata.
+    }
+  }, [userId, t.error]);
+
+  const markMessagesRead = useCallback(async (groupId: string, messageIds: string[]) => {
+    if (!userId || messageIds.length === 0) return;
+    const uniqueIds = Array.from(new Set(messageIds)).filter((id) => !observedReadMessageIds.current.has(id));
+    if (uniqueIds.length === 0) return;
+    uniqueIds.forEach((id) => observedReadMessageIds.current.add(id));
+    try {
+      const { data: existing, error: existingError } = await supabase
+        .from("community_message_reads")
+        .select("message_id")
+        .eq("user_id", userId)
+        .in("message_id", uniqueIds);
+      if (existingError) throw existingError;
+      const alreadyRead = new Set((existing ?? []).map((row) => row.message_id as string));
+      const pending = uniqueIds
+        .filter((id) => !alreadyRead.has(id))
+        .map((messageId) => ({ group_id: groupId, message_id: messageId, user_id: userId }));
+      if (pending.length > 0) {
+        const { error: insertError } = await supabase.from("community_message_reads").insert(pending);
+        if (insertError && insertError.code !== "23505") throw insertError;
+      }
+      await loadMessageReadCounts(groupId, messages.map((message) => message.id));
+    } catch (cause) {
+      uniqueIds.forEach((id) => observedReadMessageIds.current.delete(id));
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      // The observer may fire again after a failed insert; the IDs are released above.
+    }
+  }, [userId, messages, loadMessageReadCounts, t.error]);
+
+  useEffect(() => {
+    if (!selectedGroupId || !isMember || !userId || !messageListRef.current) return;
+    const root = messageListRef.current;
+    const observer = new IntersectionObserver((entries) => {
+      const visibleIds = entries
+        .filter((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.6)
+        .map((entry) => (entry.target as HTMLElement).dataset.communityMessageId)
+        .filter((id): id is string => Boolean(id));
+      if (visibleIds.length > 0) void markMessagesRead(selectedGroupId, visibleIds);
+    }, { root, threshold: [0.6] });
+
+    root.querySelectorAll<HTMLElement>("[data-community-message-id]").forEach((element) => {
+      const messageId = element.dataset.communityMessageId;
+      const message = messages.find((item) => item.id === messageId);
+      if (message && message.user_id !== userId && !observedReadMessageIds.current.has(message.id)) {
+        observer.observe(element);
+      }
+    });
+    return () => observer.disconnect();
+  }, [messages, selectedGroupId, isMember, userId, markMessagesRead]);
+
   const loadOlderMessages = useCallback(async () => {
     const cursor = olderMessageCursor;
     if (
@@ -496,6 +575,8 @@ export default function CommunityPage() {
     setMessages([]);
     setHasMoreMessages(false);
     setOlderMessageCursor(null);
+    setMessageReadCounts({});
+    observedReadMessageIds.current.clear();
     setLoadingMessages(false);
     setLoadingOlderMessages(false);
   }, [selectedGroupId]);
@@ -605,16 +686,25 @@ export default function CommunityPage() {
         }
       })
       .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "community_message_reads",
+        filter: "group_id=eq." + selectedGroupId
+      }, () => {
+        void loadMessageReadCounts(selectedGroupId, messages.map((message) => message.id));
+      })
+      .on("postgres_changes", {
         event: "*", schema: "public", table: "live_sessions",
         filter: "group_id=eq." + selectedGroupId
       }, () => { void loadLiveSession(selectedGroupId); })
       .subscribe((status) => {
         // Reconcile the latest page after initial connection and every Realtime reconnect.
-        if (status === "SUBSCRIBED") void loadMessages(selectedGroupId, true);
+        if (status === "SUBSCRIBED") {
+          void loadMessages(selectedGroupId, true);
+          void loadMessageReadCounts(selectedGroupId, messages.map((message) => message.id));
+        }
       });
 
     return () => { void supabase.removeChannel(channel); };
-  }, [selectedGroupId, isMember, isModerator, userId, loadMessages, loadLiveSession, loadRoster]);
+  }, [selectedGroupId, isMember, isModerator, userId, loadMessages, loadLiveSession, loadRoster, loadMessageReadCounts, messages]);
 
   const toggleSubject = (subject: Subject) => {
     setSubjects((current) => current.includes(subject)
@@ -1099,7 +1189,7 @@ export default function CommunityPage() {
                 <div className="community-section-heading">
                   <h2>{t.chat}</h2><span className="community-count">{messages.length}</span>
                 </div>
-                <div className="community-message-list" aria-live="polite">
+                <div className="community-message-list" aria-live="polite" ref={messageListRef}>
                   {hasMoreMessages && (
                     <button
                       className="community-small-button community-history-load"
@@ -1124,6 +1214,7 @@ export default function CommunityPage() {
                     <article
                       className={"community-message" + (message.user_id === userId ? " mine" : "") + (message.deleted_at ? " deleted" : "")}
                       key={message.id}
+                      data-community-message-id={message.id}
                       onTouchStart={() => startMessageLongPress(message)}
                       onTouchEnd={stopMessageLongPress}
                       onTouchMove={stopMessageLongPress}
@@ -1166,6 +1257,13 @@ export default function CommunityPage() {
                       ) : <p>{message.content}</p>}
                       {message.edited_at && !message.deleted_at && <small className="community-message-edited">{t.editedTag}</small>}
                       <time>{new Date(message.created_at).toLocaleTimeString(language === "fr" ? "fr-FR" : language === "pt" ? "pt-PT" : language === "es" ? "es-ES" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</time>
+                      {message.user_id === userId && (
+                        <small className="community-message-read-status" aria-live="polite">
+                          {messageReadCounts[message.id]
+                            ? t.readByMembers.replace("{count}", String(messageReadCounts[message.id]))
+                            : t.sentStatus}
+                        </small>
+                      )}
                     </article>
                   ))}
                 </div>
