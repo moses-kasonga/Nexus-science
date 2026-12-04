@@ -1309,3 +1309,54 @@
   }
   .community-message.deleted { opacity: .78; }
 }
+
+
+/* Community message identity: NEXUS avatar with a graceful initials fallback. */
+.community-message-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 5px;
+}
+.community-message-author strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.community-avatar {
+  position: relative;
+  display: inline-grid;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #173e49, #10252d);
+  color: #72cbd0;
+  font-size: .72rem;
+  font-weight: 800;
+}
+.community-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+@media (max-width: 767px) {
+  .community-preferences-prompt {
+    display: block;
+    text-align: left;
+  }
+  .community-preferences-prompt .community-small-button {
+    display: none !important;
+  }
+  .community-preferences-prompt > span {
+    display: block;
+    max-width: 34rem;
+    line-height: 1.5;
+  }
+}
