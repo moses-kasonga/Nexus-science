@@ -25,6 +25,7 @@ function CourseForm({ initial, busy, onSave, onCancel, disciplines, subdisciplin
       <h3>{initial ? t.edit : t.create}</h3>
       <label>{t.name}<input name="name" required maxLength={150} defaultValue={initial?.name ?? ""} /></label>
       <label>{t.category}<select name="discipline_slug" required value={disciplineSlug} onChange={(event) => { setDisciplineSlug(event.target.value); setSubdisciplineSlug(""); }}>
+          <option value="" disabled>Choisir une discipline</option>
           {disciplines.map((discipline) => <option key={discipline.slug} value={discipline.slug}>{localizedDisciplineName(discipline, language)}</option>)}
         </select></label>
         <label>{t.subdiscipline}<select name="subdiscipline_slug" value={subdisciplineSlug} onChange={(event) => setSubdisciplineSlug(event.target.value)}>
