@@ -66,7 +66,11 @@ export default function TeacherCourse() {
         ?? taxonomy.disciplines.find((item) => item.name_fr.toLocaleLowerCase() === loadedCourse?.category?.trim().toLocaleLowerCase()
           || item.name_en.toLocaleLowerCase() === loadedCourse?.category?.trim().toLocaleLowerCase());
       setDisciplineSlug(matchedDiscipline?.slug ?? "");
-      setSubdisciplineSlug(loadedCourse?.subdiscipline_slug ?? "");
+      const matchedSubdiscipline = taxonomy.subdisciplines.find((item) => item.discipline_slug === matchedDiscipline?.slug
+        && (item.slug === loadedCourse?.subdiscipline_slug
+          || item.name_fr.toLocaleLowerCase() === loadedCourse?.subcategory?.trim().toLocaleLowerCase()
+          || item.name_en.toLocaleLowerCase() === loadedCourse?.subcategory?.trim().toLocaleLowerCase()));
+      setSubdisciplineSlug(matchedSubdiscipline?.slug ?? "");
       setLessons((lessonRows.data ?? []) as LessonRow[]);
       const ids = (enrollRows.data ?? []).map((row) => row.student_id as string);
       const people = new Map<string, { first_name: string | null; last_name: string | null; email: string | null }>();
