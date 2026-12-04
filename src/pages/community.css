@@ -2330,3 +2330,42 @@
   .community-page .community-audio-play { width: 34px; height: 34px; flex-basis: 34px; }
   .community-page .community-audio-duration { min-width: 30px; font-size: .68rem; }
 }
+
+
+/* Final mobile voice-note refinement: compact bubble and reliably visible progress. */
+@media (max-width: 767px) {
+  .community-page .community-message .community-audio-player {
+    box-sizing: border-box;
+    display: flex;
+    width: min(100%, 270px);
+    max-width: 270px;
+    min-width: 0;
+    gap: 7px;
+    padding: 6px 8px;
+  }
+  .community-page .community-message .community-audio-label {
+    display: none;
+  }
+  .community-page .community-message .community-audio-play {
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+  }
+  .community-page .community-message .community-audio-progress {
+    display: block;
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 35px;
+    height: 22px;
+    margin: 0;
+    accent-color: var(--brand);
+    cursor: pointer;
+  }
+  .community-page .community-message .community-audio-duration {
+    flex: 0 0 34px;
+    min-width: 34px;
+    text-align: right;
+    font-size: .7rem;
+    font-variant-numeric: tabular-nums;
+  }
+}
