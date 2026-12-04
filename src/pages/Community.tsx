@@ -308,8 +308,12 @@ async function fetchCommunityMessagePage(
 
 
 function CommunityAudioPlayer({ storagePath, label, unavailableLabel }: { storagePath: string; label: string; unavailableLabel: string }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const [signedUrl, setSignedUrl] = useState("");
   const [loading, setLoading] = useState(true);
+  const [playing, setPlaying] = useState(false);
+  const [duration, setDuration] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -327,19 +331,57 @@ function CommunityAudioPlayer({ storagePath, label, unavailableLabel }: { storag
         if (!cancelled) setLoading(false);
       }
     };
-
     void loadSignedUrl();
     return () => { cancelled = true; };
   }, [storagePath]);
 
+  const togglePlayback = async () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    try {
+      if (audio.paused) await audio.play();
+      else audio.pause();
+    } catch {
+      setPlaying(false);
+    }
+  };
+
   return (
     <div className="community-audio-player">
       <span className="community-audio-label">🎙 {label}</span>
-      {loading
-        ? <span className="community-audio-loading">…</span>
-        : signedUrl
-          ? <audio controls preload="metadata" src={signedUrl} />
-          : <span className="community-audio-unavailable">{unavailableLabel}</span>}
+      {loading ? <span className="community-audio-loading">…</span>
+        : signedUrl ? (
+          <>
+            <audio
+              ref={audioRef}
+              src={signedUrl}
+              preload="metadata"
+              onLoadedMetadata={(event) => setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)}
+              onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+              onPlay={() => setPlaying(true)}
+              onPause={() => setPlaying(false)}
+              onEnded={() => { setPlaying(false); setCurrentTime(0); }}
+            />
+            <button type="button" className="community-audio-play" onClick={() => void togglePlayback()} aria-label={playing ? "Pause" : "Lecture"}>
+              {playing ? "Ⅱ" : "▶"}
+            </button>
+            <input
+              className="community-audio-progress"
+              type="range"
+              min={0}
+              max={duration || 1}
+              step={0.1}
+              value={Math.min(currentTime, duration || 0)}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (audioRef.current) audioRef.current.currentTime = next;
+                setCurrentTime(next);
+              }}
+              aria-label="Progression du message vocal"
+            />
+            <span className="community-audio-duration">{formatAudioDuration((playing || currentTime > 0 ? currentTime : duration) * 1000)}</span>
+          </>
+        ) : <span className="community-audio-unavailable">{unavailableLabel}</span>}
     </div>
   );
 }
@@ -513,12 +555,30 @@ export default function CommunityPage() {
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [mobileSearch, setMobileSearch] = useState("");
   const [mobileGroupFilter, setMobileGroupFilter] = useState<"all" | "public" | "private" | "joined">("all");
+  const [activeGroupTab, setActiveGroupTab] = useState<"discussion" | "files" | "members">("discussion");
+  const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
+  const [composerToast, setComposerToast] = useState("");
+  const imageAttachmentInputRef = useRef<HTMLInputElement | null>(null);
+  const pdfAttachmentInputRef = useRef<HTMLInputElement | null>(null);
 
   const membershipByGroup = useMemo(
     () => new Map(memberships.map((membership) => [membership.group_id, membership])),
     [memberships],
   );
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
+  const groupAttachments = useMemo(
+    () => messages.flatMap((message) => message.type === "attachment" && message.community_message_attachments?.[0]
+      && !isCommunityAudioMime(message.community_message_attachments[0].mime_type)
+      ? [{ ...message.community_message_attachments[0], messageId: message.id, createdAt: message.created_at }]
+      : []),
+    [messages],
+  );
+  useEffect(() => { setActiveGroupTab("discussion"); }, [selectedGroupId]);
+  useEffect(() => {
+    if (!composerToast) return;
+    const timer = window.setTimeout(() => setComposerToast(""), 3200);
+    return () => window.clearTimeout(timer);
+  }, [composerToast]);
   const mobileFilteredGroups = groups.filter((group) => {
     const query = mobileSearch.trim().toLocaleLowerCase();
     const matchesSearch = !query || [group.name, group.description ?? "", t[group.subject]]
@@ -1682,15 +1742,18 @@ export default function CommunityPage() {
             >
               <span aria-hidden="true">☰</span>{t.groupsPanel}
             </button>
-            <button
-              className="community-mobile-nav-button"
-              type="button"
-              aria-controls="community-group-details"
-              aria-expanded={mobileDrawer === "details"}
-              onClick={() => setMobileDrawer((current) => current === "details" ? null : "details")}
-            >
-              <span aria-hidden="true">⚙</span>{t.detailsPanel}
-            </button>
+            {(selectedGroup?.owner_id === userId || profile?.role === "admin" || isModerator) && (
+              <button
+                className="community-mobile-nav-button community-admin-gear"
+                type="button"
+                aria-controls="community-group-details"
+                aria-expanded={mobileDrawer === "details"}
+                aria-label={t.detailsPanel}
+                onClick={() => setMobileDrawer((current) => current === "details" ? null : "details")}
+              >
+                <span aria-hidden="true">⚙</span>
+              </button>
+            )}
           </div>
 
           {!selectedGroup ? (
@@ -1724,8 +1787,9 @@ export default function CommunityPage() {
                   {selectedGroup.course_id && <span className="community-course-tag">{t.course}: {courses.find((course) => course.id === selectedGroup.course_id)?.name ?? selectedGroup.course_id.slice(0, 8)}</span>}
                 </div>
                 <div className="community-live-actions">
-                  {(selectedGroup.owner_id === userId || profile?.role === "admin") && <button className="community-button secondary" type="button" disabled={deletingGroup} onClick={() => void deleteGroup()}>{deletingGroup ? t.uploading : t.deleteGroup}</button>}
-                  
+                  {(selectedGroup.owner_id === userId || profile?.role === "admin") && (
+                    <button className="community-admin-gear" type="button" aria-label={t.detailsPanel} title={t.detailsPanel} onClick={() => setMobileDrawer("details")}>⚙</button>
+                  )}
                   {liveSession
                     ? <button className="community-button live" type="button" disabled={openingLive} onClick={() => void openLive(false)}>{t.joinLive}</button>
                     : isModerator
@@ -1735,6 +1799,12 @@ export default function CommunityPage() {
                 </div>
               </section>
 
+              <nav className="community-group-tabs" role="tablist" aria-label={t.groupInformation}>
+                <button type="button" role="tab" aria-selected={activeGroupTab === "discussion"} className={activeGroupTab === "discussion" ? "active" : ""} onClick={() => setActiveGroupTab("discussion")}>{language === "fr" ? "Discussion" : language === "pt" ? "Conversa" : language === "es" ? "Conversación" : "Discussion"}</button>
+                <button type="button" role="tab" aria-selected={activeGroupTab === "files"} className={activeGroupTab === "files" ? "active" : ""} onClick={() => setActiveGroupTab("files")}>{language === "fr" ? "Fichiers" : language === "pt" ? "Ficheiros" : language === "es" ? "Archivos" : "Files"} <span>({groupAttachments.length})</span></button>
+                <button type="button" role="tab" aria-selected={activeGroupTab === "members"} className={activeGroupTab === "members" ? "active" : ""} onClick={() => setActiveGroupTab("members")}>{t.members} <span>({activeMembers.length})</span></button>
+              </nav>
+              {activeGroupTab === "discussion" ? (
               <section className="community-panel community-chat">
                 <div className="community-section-heading">
                   <h2>{t.chat}</h2><span className="community-count">{messages.length}</span>
@@ -1845,44 +1915,108 @@ export default function CommunityPage() {
                     </article>
                   ))}
                 </div>
-                <form className="community-message-form" onSubmit={(event) => void sendMessage(event)}>
-                  <input value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} maxLength={4000} placeholder={t.messagePlaceholder} />
-                  <button className="community-button primary community-send-button" type="submit" disabled={!messageDraft.trim() || sending}>{t.send}</button>
-                  <label className="community-attach-button" title={t.attach}>📎<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => setAttachmentFile(event.target.files?.[0] ?? null)} /></label>
-                  <button
-                    className={"community-mic-button" + (isRecording ? " is-recording" : "")}
-                    type="button"
-                    disabled={!selectedGroup || !isMember || sending || uploadingAttachment}
-                    aria-label={isRecording ? t.voiceStopLabel : t.voiceRecordLabel}
-                    aria-pressed={isRecording}
-                    title={isRecording ? t.voiceStopLabel : t.voiceRecordLabel}
-                    onPointerDown={handleMicPointerDown}
-                    onPointerUp={handleMicPointerUp}
-                    onPointerCancel={handleMicPointerCancel}
-                    onContextMenu={(event) => event.preventDefault()}
-                    onClick={(event) => {
-                      if (event.detail !== 0) return;
-                      if (isRecordingRef.current) stopAudioRecording();
-                      else void startAudioRecording();
-                    }}
-                  >
-                    {isRecording ? "■" : "🎙"}
-                  </button>
+                {attachmentFile && (
+                  <div className="community-composer-file">
+                    <span>{attachmentFile.name}</span>
+                    <button type="button" disabled={uploadingAttachment} onClick={() => void uploadAttachment()}>{uploadingAttachment ? t.uploading : t.attach}</button>
+                    <button type="button" disabled={uploadingAttachment} aria-label={t.cancel} onClick={() => setAttachmentFile(null)}>×</button>
+                  </div>
+                )}
+                {pendingAttachmentId && <button className="community-small-button" type="button" disabled={uploadingAttachment} onClick={() => void finalizeAttachment(pendingAttachmentId)}>{t.retryUpload}</button>}
+                {isRecording && (
+                  <div className="community-recording-status">
+                    <span className="community-recording-dot" />
+                    {t.voiceRecording} · {formatAudioDuration(recordingElapsedMs)}
+                    <button type="button" onClick={cancelAudioRecording}>{t.cancel}</button>
+                  </div>
+                )}
+                <form className="community-message-form community-composer" onSubmit={(event) => void sendMessage(event)}>
+                  <div className="community-composer-plus-wrap">
+                    <button className="community-composer-plus" type="button" aria-label={t.attach} aria-expanded={attachmentMenuOpen} onClick={() => setAttachmentMenuOpen((value) => !value)}>+</button>
+                    {attachmentMenuOpen && (
+                      <div className="community-composer-menu">
+                        <button type="button" onClick={() => imageAttachmentInputRef.current?.click()}>🖼 {t.imageAttachment}</button>
+                        <button type="button" onClick={() => pdfAttachmentInputRef.current?.click()}>📄 {t.pdfAttachment}</button>
+                      </div>
+                    )}
+                    <input ref={imageAttachmentInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(event) => {
+                      const file = event.target.files?.[0] ?? null;
+                      if (file && file.size > COMMUNITY_AUDIO_MAX_BYTES) setComposerToast(language === "fr" ? "Fichier supérieur à 10 Mo." : "File exceeds 10 MB.");
+                      else if (file) setAttachmentFile(file);
+                      setAttachmentMenuOpen(false);
+                      event.currentTarget.value = "";
+                    }} />
+                    <input ref={pdfAttachmentInputRef} type="file" accept="application/pdf" hidden onChange={(event) => {
+                      const file = event.target.files?.[0] ?? null;
+                      if (file && file.size > COMMUNITY_AUDIO_MAX_BYTES) setComposerToast(language === "fr" ? "Fichier supérieur à 10 Mo." : "File exceeds 10 MB.");
+                      else if (file) setAttachmentFile(file);
+                      setAttachmentMenuOpen(false);
+                      event.currentTarget.value = "";
+                    }} />
+                  </div>
+                  <input value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} maxLength={4000} placeholder={t.messagePlaceholder} aria-label={t.messagePlaceholder} />
+                  {messageDraft.trim() ? (
+                    <button className="community-composer-send" type="submit" aria-label={t.send} disabled={sending || uploadingAttachment}>➤</button>
+                  ) : (
+                    <button
+                      className={"community-composer-mic" + (isRecording ? " is-recording" : "")}
+                      type="button"
+                      disabled={!selectedGroup || !isMember || sending || uploadingAttachment || startingAudio}
+                      aria-label={isRecording ? t.voiceStopLabel : t.voiceRecordLabel}
+                      aria-pressed={isRecording}
+                      onPointerDown={handleMicPointerDown}
+                      onPointerUp={handleMicPointerUp}
+                      onPointerCancel={handleMicPointerCancel}
+                      onContextMenu={(event) => event.preventDefault()}
+                      onClick={(event) => {
+                        if (event.detail !== 0) return;
+                        if (isRecordingRef.current) stopAudioRecording();
+                        else void startAudioRecording();
+                      }}
+                    >
+                      {isRecording ? "■" : "🎙"}
+                    </button>
+                  )}
                 </form>
-                <div className="community-attachment-actions">
-                  <span className={isRecording ? "community-recording-status" : "community-attachment-note"}>
-                    {startingAudio
-                      ? t.voiceStarting
-                      : isRecording
-                        ? t.voiceRecording + " · " + formatAudioDuration(recordingElapsedMs) + " · " + (recordingMode === "hold" ? t.voiceHoldHint : t.voiceTapHint)
-                        : uploadingAttachment ? t.voiceSending : attachmentFile ? attachmentFile.name : t.attachmentComing}
-                  </span>
-                  {attachmentFile && <button className="community-small-button" type="button" disabled={uploadingAttachment} onClick={() => void uploadAttachment()}>{uploadingAttachment ? t.uploading : t.attach}</button>}
-                  {pendingAttachmentId && <button className="community-small-button" type="button" disabled={uploadingAttachment} onClick={() => void finalizeAttachment(pendingAttachmentId)}>{t.retryUpload}</button>}
+                {composerToast && <div className="community-composer-toast" role="status">{composerToast}</div>}
+                <div className="community-composer-upload-status">
+                  {startingAudio ? t.voiceStarting : uploadingAttachment ? t.voiceSending : ""}
                 </div>
               </section>
-
-
+              ) : activeGroupTab === "files" ? (
+                <section className="community-panel community-tab-panel">
+                  <div className="community-section-heading"><h2>{language === "fr" ? "Fichiers partagés" : "Shared files"}</h2><span className="community-count">{groupAttachments.length}</span></div>
+                  {groupAttachments.length === 0 ? <p className="community-muted">{language === "fr" ? "Aucun fichier partagé." : "No shared files yet."}</p> : (
+                    <div className="community-files-grid">
+                      {groupAttachments.map((attachment) => (
+                        <div key={attachment.id} className="community-file-entry">
+                          <CommunityAttachmentPreview
+                            attachment={attachment}
+                            imageLabel={t.imageAttachment}
+                            pdfLabel={t.pdfAttachment}
+                            fileLabel={t.fileAttachment}
+                            openLabel={t.openAttachment}
+                            onOpen={() => void openAttachment(attachment.storage_path)}
+                          />
+                          <small>{new Date(attachment.createdAt).toLocaleDateString()}</small>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              ) : (
+                <section className="community-panel community-tab-panel">
+                  <div className="community-section-heading"><h2>{t.activeMembers}</h2><span className="community-count">{activeMembers.length}</span></div>
+                  <div className="community-members-grid">
+                    {activeMembers.map((member) => (
+                      <div className="community-roster-row" key={member.user_id}>
+                        <span>{displayPerson(member.profiles)}{member.role === "owner_moderator" ? " · " + t.owner : ""}</span>
+                        {member.role === "member" && isModerator && <button className="community-small-button danger" type="button" onClick={() => void moderate(member.user_id, "remove")}>×</button>}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
             </>
           )}
 
@@ -1919,6 +2053,14 @@ export default function CommunityPage() {
               </>
             ) : <p className="community-muted">{t.noGroups}</p>}
           </section>
+          {(selectedGroup?.owner_id === userId || profile?.role === "admin") && (
+            <section className="community-panel community-owner-actions">
+              <div className="community-section-heading"><h2>⚙ {language === "fr" ? "Administration" : "Administration"}</h2></div>
+              <button className="community-button secondary" type="button" disabled={deletingGroup} onClick={() => {
+                if (window.confirm(t.deleteConfirm)) void deleteGroup();
+              }}>{deletingGroup ? t.uploading : t.deleteGroup}</button>
+            </section>
+          )}
                         {isModerator && (
                 <section className="community-panel community-moderation">
                   <div className="community-section-heading"><h2>{t.members}</h2><span className="community-count">{activeMembers.length}</span></div>
