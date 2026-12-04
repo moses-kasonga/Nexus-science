@@ -1099,7 +1099,7 @@ export default function CommunityPage() {
         setMemberships((previous) => previous.filter((membership) => !(
           membership.group_id === selectedGroupId && membership.user_id === userId
         )));
-        setSelectedGroupId(null);
+        setSelectedGroupId("");
         setError(t.membershipRevoked);
       })
       .on("postgres_changes", {
