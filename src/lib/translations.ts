@@ -363,7 +363,7 @@ const pagesEs: PagesText = {
   avatarTypeHint: "JPEG, PNG o WebP · máximo 2 MB.", avatarInvalidType: "Formato no compatible. Elige una imagen JPEG, PNG o WebP.",
   avatarTooLarge: "La foto supera el límite de 2 MB.", avatarProcessing: "Guardando la foto…",
   avatarSaved: "Foto de perfil actualizada.", avatarRemoved: "Foto de perfil eliminada.",
-  avatarCropTitle: "Recortar la foto", avatarCropCancel: "Cerrar", avatarCropDescription: "Ajusta el encuadre para que tu rostro aparezca correctamente dentro del círculo.", avatarCropPreview: "Vista previa del recorte", avatarCropZoom: "Zoom", avatarCropHorizontal: "Posición horizontal", avatarCropVertical: "Posición vertical", avatarCropReset: "Restablecer", avatarCropSave: "Guardar foto", avatarCropError: "No se pudo preparar esta foto.
+  avatarCropTitle: "Recortar la foto", avatarCropCancel: "Cerrar", avatarCropDescription: "Ajusta el encuadre para que tu rostro aparezca correctamente dentro del círculo.", avatarCropPreview: "Vista previa del recorte", avatarCropZoom: "Zoom", avatarCropHorizontal: "Posición horizontal", avatarCropVertical: "Posición vertical", avatarCropReset: "Restablecer", avatarCropSave: "Guardar foto", avatarCropError: "No se pudo preparar esta foto.",
   avatarError: "No se pudo guardar la foto de perfil.", avatarCleanupPending: "La foto ya no está asociada a la cuenta, pero hay que volver a intentar la limpieza del archivo.",
   prepare: "Preparando tu espacio de estudiante…", myLearning: "MI APRENDIZAJE", navLabel: "Navegación del espacio de estudiante",
   dashboard: "Panel", myCourses: "Mis cursos", exercises: "Ejercicios y evaluaciones", calendar: "Calendario", soon: "Próximamente",
