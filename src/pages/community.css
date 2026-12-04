@@ -1438,3 +1438,101 @@
     margin-block: 12px 18px;
   }
 }
+
+
+/* Read receipt details: shared desktop/tablet dialog and mobile bottom sheet. */
+.community-message-read-trigger {
+  display: inline-flex;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font: inherit;
+  font-size: .72rem;
+  cursor: pointer;
+  text-align: right;
+}
+.community-read-details-backdrop {
+  position: fixed;
+  z-index: 95;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(2, 10, 14, .68);
+}
+.community-read-details {
+  display: grid;
+  gap: 16px;
+  box-sizing: border-box;
+  width: min(100%, 440px);
+  max-height: min(76dvh, 620px);
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .32);
+}
+.community-read-details-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.community-read-details-heading h2 {
+  margin: 4px 0 0;
+  font-size: 1.2rem;
+}
+.community-read-details-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.community-read-details-list li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.community-read-details-avatar {
+  display: grid;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--brand);
+  font-size: .75rem;
+  font-weight: 800;
+}
+.community-read-details-person {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.community-read-details-person strong {
+  overflow-wrap: anywhere;
+}
+.community-read-details-person small {
+  color: var(--muted);
+  font-size: .75rem;
+}
+@media (max-width: 767px) {
+  .community-read-details-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .community-read-details {
+    width: 100%;
+    max-height: min(72dvh, 620px);
+    padding: 20px 16px max(18px, env(safe-area-inset-bottom));
+    border-radius: 22px 22px 0 0;
+  }
+}
