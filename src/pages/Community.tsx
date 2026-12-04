@@ -30,6 +30,25 @@ type RosterMember = {
 type LiveSessionInfo = { id: string; host_id: string | null; title: string; status: "live"; started_at: string };
 
 const COMMUNITY_MESSAGE_PAGE_SIZE = 50;
+const COMMUNITY_AUDIO_MAX_BYTES = 10 * 1024 * 1024;
+const COMMUNITY_AUDIO_MAX_DURATION_MS = 3 * 60 * 1000;
+const COMMUNITY_AUDIO_HOLD_THRESHOLD_MS = 350;
+const COMMUNITY_AUDIO_EXTENSIONS: Record<string, string> = {
+  "audio/webm": "webm",
+  "audio/ogg": "ogg",
+  "audio/mp4": "m4a"
+};
+
+function isCommunityAudioMime(mimeType?: string | null) {
+  return Boolean(mimeType && Object.prototype.hasOwnProperty.call(COMMUNITY_AUDIO_EXTENSIONS, mimeType));
+}
+
+function formatAudioDuration(milliseconds: number) {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes + ":" + String(seconds).padStart(2, "0");
+}
 type CommunityMessageCursor = Pick<CommunityMessage, "created_at" | "id">;
 type CommunityMessageRead = { message_id: string; user_id: string };
 type CommunityMessageReadDetail = {
@@ -61,7 +80,7 @@ const copy = {
     noGroups: "Choisis un groupe pour voir ses échanges.", profileSaved: "Configure ton niveau et tes deux matières pour commencer.",
     sessionError: "Impossible d'ouvrir la Révision Live.", pendingCount: "en attente", allSubjects: "Toutes les matières",
     titleLive: "Révision", livePhase: "Phase 1 · Questions et réponses en temps réel · Sans audio ni vidéo",
-    attachmentComing: "Images et PDF · 10 Mo maximum", attach: "Joindre", uploading: "Envoi…", retryUpload: "Finaliser l’envoi",
+    attachmentComing: "Images, PDF et vocaux · 10 Mo maximum", voiceRecordLabel: "Enregistrer un vocal", voiceStopLabel: "Arrêter et envoyer", voiceStarting: "Activation du microphone…", voiceRecording: "Enregistrement vocal", voiceHoldHint: "Relâche pour envoyer · maximum 3 min", voiceTapHint: "Appuie pour arrêter et envoyer", voiceSending: "Envoi du vocal…", voiceMessage: "Message vocal", voicePermissionError: "Autorise l’accès au microphone pour enregistrer.", voiceUnsupported: "Ce navigateur ne prend pas en charge l’enregistrement audio.", voiceTooLarge: "Vocal trop volumineux (10 Mo maximum).", voiceTooShort: "Le vocal est trop court.", attach: "Joindre", uploading: "Envoi…", retryUpload: "Finaliser l’envoi",
     messageActions: "Actions du message", editMessage: "Modifier", deleteForMe: "Supprimer pour moi", deleteForEveryone: "Supprimer pour tout le monde", cancel: "Annuler", saveEdit: "Enregistrer", editedTag: "modifié", deletedMessage: "Ce message a été supprimé.", confirmDeleteMessage: "Supprimer ce message pour tout le monde ?", messageEdited: "Message modifié pour tous.", messageDeletedForMe: "Message supprimé de ta discussion.", messageDeletedForEveryone: "Message supprimé pour tout le monde.", deletedAttachmentCleanupPending: "Message supprimé pour tous. Le fichier privé est inaccessible, mais son nettoyage doit être réessayé.", sentStatus: "Envoyé", readByMembers: "Lu par {count}", readByTitle: "Vu par", readByEmpty: "Personne n’a encore lu ce message.", loadingReaders: "Chargement des lecteurs…", closeReaders: "Fermer", readAt: "Lu le"
   },
   en: {
@@ -86,7 +105,7 @@ const copy = {
     noGroups: "Choose a group to view its conversations.", profileSaved: "Set your level and two subjects to get started.",
     sessionError: "Unable to open Live revision.", pendingCount: "pending", allSubjects: "All subjects",
     titleLive: "Revision", livePhase: "Phase 1 · Real-time questions and answers · No audio or video",
-    attachmentComing: "Images and PDF · 10 MB maximum", attach: "Attach", uploading: "Uploading…", retryUpload: "Finalize upload",
+    attachmentComing: "Images, PDF and voice notes · 10 MB maximum", voiceRecordLabel: "Record a voice message", voiceStopLabel: "Stop and send", voiceStarting: "Starting microphone…", voiceRecording: "Recording voice message", voiceHoldHint: "Release to send · 3 min maximum", voiceTapHint: "Tap to stop and send", voiceSending: "Sending voice message…", voiceMessage: "Voice message", voicePermissionError: "Allow microphone access to record.", voiceUnsupported: "This browser does not support audio recording.", voiceTooLarge: "Voice message is too large (10 MB maximum).", voiceTooShort: "The voice message is too short.", attach: "Attach", uploading: "Uploading…", retryUpload: "Finalize upload",
     messageActions: "Message actions", editMessage: "Edit", deleteForMe: "Delete for me", deleteForEveryone: "Delete for everyone", cancel: "Cancel", saveEdit: "Save", editedTag: "edited", deletedMessage: "This message was deleted.", confirmDeleteMessage: "Delete this message for everyone?", messageEdited: "Message updated for everyone.", messageDeletedForMe: "Message removed from your chat.", messageDeletedForEveryone: "Message deleted for everyone.", deletedAttachmentCleanupPending: "Message deleted for everyone. The private file is inaccessible, but its cleanup must be retried.", sentStatus: "Sent", readByMembers: "Read by {count}", readByTitle: "Seen by", readByEmpty: "No one has read this message yet.", loadingReaders: "Loading readers…", closeReaders: "Close", readAt: "Read at"
   },
   pt: {
@@ -111,7 +130,7 @@ const copy = {
     noGroups: "Escolhe um grupo para ver as conversas.", profileSaved: "Define o teu nível e duas disciplinas para começar.",
     sessionError: "Não foi possível abrir a Revisão Live.", pendingCount: "pendentes", allSubjects: "Todas as disciplinas",
     titleLive: "Revisão", livePhase: "Fase 1 · Perguntas e respostas em tempo real · Sem áudio ou vídeo",
-    attachmentComing: "Imagens e PDF · máximo de 10 MB", attach: "Anexar", uploading: "A enviar…", retryUpload: "Finalizar envio",
+    attachmentComing: "Imagens, PDF e mensagens de voz · máximo de 10 MB", voiceRecordLabel: "Gravar mensagem de voz", voiceStopLabel: "Parar e enviar", voiceStarting: "A iniciar o microfone…", voiceRecording: "A gravar mensagem de voz", voiceHoldHint: "Solta para enviar · máximo 3 min", voiceTapHint: "Toca para parar e enviar", voiceSending: "A enviar mensagem de voz…", voiceMessage: "Mensagem de voz", voicePermissionError: "Permite o acesso ao microfone para gravar.", voiceUnsupported: "Este navegador não suporta gravação de áudio.", voiceTooLarge: "Mensagem de voz demasiado grande (máximo 10 MB).", voiceTooShort: "A mensagem de voz é demasiado curta.", attach: "Anexar", uploading: "A enviar…", retryUpload: "Finalizar envio",
     messageActions: "Ações da mensagem", editMessage: "Editar", deleteForMe: "Eliminar para mim", deleteForEveryone: "Eliminar para todos", cancel: "Cancelar", saveEdit: "Guardar", editedTag: "editada", deletedMessage: "Esta mensagem foi eliminada.", confirmDeleteMessage: "Eliminar esta mensagem para todos?", messageEdited: "Mensagem atualizada para todos.", messageDeletedForMe: "Mensagem removida da tua conversa.", messageDeletedForEveryone: "Mensagem eliminada para todos.", deletedAttachmentCleanupPending: "Mensagem eliminada para todos. O ficheiro privado está inacessível, mas a limpeza deve ser repetida.", sentStatus: "Enviada", readByMembers: "Lida por {count}", readByTitle: "Visto por", readByEmpty: "Ainda ninguém leu esta mensagem.", loadingReaders: "A carregar leitores…", closeReaders: "Fechar", readAt: "Lida em"
   },
   es: {
@@ -136,7 +155,7 @@ const copy = {
     noGroups: "Elige un grupo para ver sus conversaciones.", profileSaved: "Configura tu nivel y dos materias para empezar.",
     sessionError: "No se pudo abrir la Revisión Live.", pendingCount: "pendientes", allSubjects: "Todas las materias",
     titleLive: "Revisión", livePhase: "Fase 1 · Preguntas y respuestas en tiempo real · Sin audio ni vídeo",
-    attachmentComing: "Imágenes y PDF · máximo de 10 MB", attach: "Adjuntar", uploading: "Subiendo…", retryUpload: "Finalizar envío",
+    attachmentComing: "Imágenes, PDF y mensajes de voz · máximo de 10 MB", voiceRecordLabel: "Grabar un mensaje de voz", voiceStopLabel: "Detener y enviar", voiceStarting: "Activando el micrófono…", voiceRecording: "Grabando mensaje de voz", voiceHoldHint: "Suelta para enviar · máximo 3 min", voiceTapHint: "Toca para detener y enviar", voiceSending: "Enviando mensaje de voz…", voiceMessage: "Mensaje de voz", voicePermissionError: "Permite el acceso al micrófono para grabar.", voiceUnsupported: "Este navegador no admite la grabación de audio.", voiceTooLarge: "El mensaje de voz es demasiado grande (máximo 10 MB).", voiceTooShort: "El mensaje de voz es demasiado corto.", attach: "Adjuntar", uploading: "Subiendo…", retryUpload: "Finalizar envío",
     messageActions: "Acciones del mensaje", editMessage: "Editar", deleteForMe: "Eliminar para mí", deleteForEveryone: "Eliminar para todos", cancel: "Cancelar", saveEdit: "Guardar", editedTag: "editado", deletedMessage: "Este mensaje fue eliminado.", confirmDeleteMessage: "¿Eliminar este mensaje para todos?", messageEdited: "Mensaje actualizado para todos.", messageDeletedForMe: "Mensaje eliminado de tu conversación.", messageDeletedForEveryone: "Mensaje eliminado para todos.", deletedAttachmentCleanupPending: "Mensaje eliminado para todos. El archivo privado no es accesible, pero su limpieza debe reintentarse.", sentStatus: "Enviado", readByMembers: "Leído por {count}", readByTitle: "Visto por", readByEmpty: "Nadie ha leído este mensaje todavía.", loadingReaders: "Cargando lectores…", closeReaders: "Cerrar", readAt: "Leído el"
   }
 } as const;
@@ -274,6 +293,44 @@ async function fetchCommunityMessagePage(
   };
 }
 
+
+function CommunityAudioPlayer({ storagePath, label }: { storagePath: string; label: string }) {
+  const [signedUrl, setSignedUrl] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadSignedUrl = async () => {
+      try {
+        const { data, error } = await supabase.storage
+          .from("community-attachments")
+          .createSignedUrl(storagePath, 60 * 60);
+        if (error) throw error;
+        if (!data?.signedUrl) throw new Error("Signed audio URL unavailable");
+        if (!cancelled) setSignedUrl(data.signedUrl);
+      } catch {
+        if (!cancelled) setSignedUrl("");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    void loadSignedUrl();
+    return () => { cancelled = true; };
+  }, [storagePath]);
+
+  return (
+    <div className="community-audio-player">
+      <span className="community-audio-label">🎙 {label}</span>
+      {loading
+        ? <span className="community-audio-loading">…</span>
+        : signedUrl
+          ? <audio controls preload="metadata" src={signedUrl} />
+          : <span className="community-audio-unavailable">Audio indisponible</span>}
+    </div>
+  );
+}
+
 export default function CommunityPage() {
   const { session, profile, loading: authLoading } = useAuth();
   const language = useLanguage();
@@ -325,6 +382,25 @@ export default function CommunityPage() {
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const [pendingAttachmentId, setPendingAttachmentId] = useState<string | null>(null);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [startingAudio, setStartingAudio] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingMode, setRecordingMode] = useState<"hold" | "tap" | "idle">("idle");
+  const [recordingElapsedMs, setRecordingElapsedMs] = useState(0);
+  const audioRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const audioStartedAtRef = useRef(0);
+  const audioMimeTypeRef = useRef("");
+  const audioGroupIdRef = useRef("");
+  const audioGestureRef = useRef<{
+    action: "start" | "stop";
+    startedAt: number;
+    released: boolean;
+    durationMs: number;
+  } | null>(null);
+  const audioStartTokenRef = useRef(0);
+  const audioDiscardRef = useRef(false);
+  const isRecordingRef = useRef(false);
   const [liveSession, setLiveSession] = useState<LiveSessionInfo | null>(null);
   const [liveModalOpen, setLiveModalOpen] = useState(false);
   const [openingLive, setOpeningLive] = useState(false);
@@ -967,6 +1043,274 @@ export default function CommunityPage() {
     await finalizeAttachment(reservation.attachment_id);
   };
 
+  const uploadAudioBlob = async (
+    blob: Blob,
+    mimeType: string,
+    groupId: string,
+    durationMs: number
+  ) => {
+    setUploadingAttachment(true);
+    setError("");
+
+    try {
+      if (!userId || !isCommunityAudioMime(mimeType)) {
+        throw new Error(t.voiceUnsupported);
+      }
+      if (blob.size < 1 || blob.size > COMMUNITY_AUDIO_MAX_BYTES) {
+        throw new Error(t.voiceTooLarge);
+      }
+      if (durationMs < 500) throw new Error(t.voiceTooShort);
+
+      const extension = COMMUNITY_AUDIO_EXTENSIONS[mimeType];
+      const filename = "voice-message-" + crypto.randomUUID() + "." + extension;
+      const caption = t.voiceMessage + " · " + formatAudioDuration(durationMs);
+      const { data: reservation, error: reserveError } = await supabase.rpc(
+        "community_reserve_message_attachment",
+        {
+          p_group_id: groupId,
+          p_request_key: crypto.randomUUID(),
+          p_filename: filename,
+          p_mime_type: mimeType,
+          p_byte_size: blob.size,
+          p_caption: caption
+        }
+      );
+
+      if (reserveError) throw reserveError;
+      if (!reservation?.attachment_id || !reservation?.storage_path) {
+        throw new Error(t.error);
+      }
+
+      setPendingAttachmentId(reservation.attachment_id);
+      const { error: uploadError } = await supabase.storage
+        .from("community-attachments")
+        .upload(reservation.storage_path, blob, {
+          upsert: false,
+          contentType: mimeType,
+          cacheControl: "3600"
+        });
+
+      if (uploadError) {
+        const { error: failError } = await supabase.rpc(
+          "community_fail_message_attachment",
+          { p_attachment_id: reservation.attachment_id }
+        );
+        if (failError) throw failError;
+        setPendingAttachmentId(null);
+        throw uploadError;
+      }
+
+      const { error: finalizeError } = await supabase.functions.invoke(
+        "community-attachment-finalize",
+        { body: { attachment_id: reservation.attachment_id } }
+      );
+      if (finalizeError) throw finalizeError;
+
+      setPendingAttachmentId(null);
+      if (selectedGroupId === groupId) await loadMessages(groupId);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setUploadingAttachment(false);
+    }
+  };
+
+  const stopAudioRecording = useCallback(() => {
+    const recorder = audioRecorderRef.current;
+    if (!recorder || recorder.state === "inactive") return;
+    try {
+      recorder.stop();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    }
+  }, [t.error]);
+
+  const cancelAudioRecording = () => {
+    audioStartTokenRef.current += 1;
+    audioGestureRef.current = null;
+    audioDiscardRef.current = true;
+    const recorder = audioRecorderRef.current;
+
+    if (recorder && recorder.state !== "inactive") {
+      try {
+        recorder.stop();
+      } catch {
+        audioStreamRef.current?.getTracks().forEach((track) => track.stop());
+        audioStreamRef.current = null;
+        audioRecorderRef.current = null;
+        isRecordingRef.current = false;
+        setIsRecording(false);
+      }
+    } else {
+      audioStreamRef.current?.getTracks().forEach((track) => track.stop());
+      audioStreamRef.current = null;
+      audioRecorderRef.current = null;
+      isRecordingRef.current = false;
+      setIsRecording(false);
+      setRecordingMode("idle");
+    }
+
+    setStartingAudio(false);
+  };
+
+  const startAudioRecording = async () => {
+    if (!selectedGroup || !isMember || !userId || isRecordingRef.current || startingAudio) return;
+
+    const startToken = ++audioStartTokenRef.current;
+    setStartingAudio(true);
+    setError("");
+    audioDiscardRef.current = false;
+
+    let stream: MediaStream | null = null;
+    try {
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+        throw new Error(t.voiceUnsupported);
+      }
+
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        }
+      });
+
+      if (startToken !== audioStartTokenRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      const mimeCandidates = [
+        "audio/webm;codecs=opus",
+        "audio/ogg;codecs=opus",
+        "audio/mp4"
+      ];
+      const supportedMime = mimeCandidates.find((candidate) => {
+        try { return MediaRecorder.isTypeSupported(candidate); }
+        catch { return false; }
+      });
+      const recorder = supportedMime
+        ? new MediaRecorder(stream, { mimeType: supportedMime })
+        : new MediaRecorder(stream);
+      const mimeType = (recorder.mimeType || supportedMime || "").split(";")[0].trim().toLowerCase();
+
+      if (!isCommunityAudioMime(mimeType)) {
+        stream.getTracks().forEach((track) => track.stop());
+        throw new Error(t.voiceUnsupported);
+      }
+
+      audioStreamRef.current = stream;
+      audioRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+      audioStartedAtRef.current = Date.now();
+      audioMimeTypeRef.current = mimeType;
+      audioGroupIdRef.current = selectedGroup.id;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) audioChunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => {
+        setError(t.error);
+        audioDiscardRef.current = true;
+        if (recorder.state !== "inactive") recorder.stop();
+      };
+      recorder.onstop = () => {
+        const durationMs = Math.min(
+          Date.now() - audioStartedAtRef.current,
+          COMMUNITY_AUDIO_MAX_DURATION_MS
+        );
+        const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
+        const groupId = audioGroupIdRef.current;
+
+        audioStreamRef.current?.getTracks().forEach((track) => track.stop());
+        audioStreamRef.current = null;
+        audioRecorderRef.current = null;
+        audioChunksRef.current = [];
+        isRecordingRef.current = false;
+        setIsRecording(false);
+        setRecordingMode("idle");
+        setRecordingElapsedMs(0);
+
+        const discard = audioDiscardRef.current;
+        audioDiscardRef.current = false;
+        if (!discard) void uploadAudioBlob(audioBlob, mimeType, groupId, durationMs);
+      };
+
+      recorder.start(1000);
+      isRecordingRef.current = true;
+      setIsRecording(true);
+      setRecordingMode(audioGestureRef.current ? "hold" : "tap");
+
+      const releasedGesture = audioGestureRef.current;
+      if (releasedGesture?.action === "start" && releasedGesture.released) {
+        audioGestureRef.current = null;
+        setRecordingMode("tap");
+        if (releasedGesture.durationMs >= COMMUNITY_AUDIO_HOLD_THRESHOLD_MS) {
+          stopAudioRecording();
+        }
+      }
+    } catch (cause) {
+      stream?.getTracks().forEach((track) => track.stop());
+      audioStreamRef.current = null;
+      audioRecorderRef.current = null;
+      isRecordingRef.current = false;
+      audioGestureRef.current = null;
+      setIsRecording(false);
+      setRecordingMode("idle");
+
+      const errorName = cause instanceof DOMException ? cause.name : "";
+      setError(
+        errorName === "NotAllowedError" || errorName === "SecurityError"
+          ? t.voicePermissionError
+          : cause instanceof Error ? cause.message : t.error
+      );
+    } finally {
+      if (startToken === audioStartTokenRef.current) setStartingAudio(false);
+    }
+  };
+
+  const handleMicPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0 || startingAudio || uploadingAttachment || sending) return;
+    event.preventDefault();
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Pointer capture is optional. */ }
+
+    const action = isRecordingRef.current ? "stop" : "start";
+    audioGestureRef.current = {
+      action,
+      startedAt: Date.now(),
+      released: false,
+      durationMs: 0
+    };
+    if (action === "start") void startAudioRecording();
+  };
+
+  const handleMicPointerUp = () => {
+    const gesture = audioGestureRef.current;
+    if (!gesture) return;
+
+    gesture.released = true;
+    gesture.durationMs = Date.now() - gesture.startedAt;
+
+    if (gesture.action === "stop") {
+      audioGestureRef.current = null;
+      stopAudioRecording();
+      return;
+    }
+
+    if (isRecordingRef.current) {
+      audioGestureRef.current = null;
+      setRecordingMode("tap");
+      if (gesture.durationMs >= COMMUNITY_AUDIO_HOLD_THRESHOLD_MS) {
+        stopAudioRecording();
+      }
+    }
+  };
+
+  const handleMicPointerCancel = () => {
+    if (audioGestureRef.current?.action === "start") cancelAudioRecording();
+    else audioGestureRef.current = null;
+  };
+
   const openAttachment = async (storagePath: string) => {
     const { data, error: urlError } = await supabase.storage.from("community-attachments").createSignedUrl(storagePath, 60);
     if (urlError || !data?.signedUrl) { setError(urlError?.message || t.error); return; }
@@ -1030,6 +1374,27 @@ export default function CommunityPage() {
     await loadRoster(selectedGroup.id);
     setNotice(t.transferred);
   };
+
+
+  useEffect(() => {
+    if (!isRecording) return;
+    const timer = window.setInterval(() => {
+      const elapsed = Date.now() - audioStartedAtRef.current;
+      setRecordingElapsedMs(Math.min(elapsed, COMMUNITY_AUDIO_MAX_DURATION_MS));
+      if (elapsed >= COMMUNITY_AUDIO_MAX_DURATION_MS) stopAudioRecording();
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [isRecording, stopAudioRecording]);
+
+  useEffect(() => () => {
+    audioStartTokenRef.current += 1;
+    const recorder = audioRecorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      audioDiscardRef.current = true;
+      try { recorder.stop(); } catch { /* Stream tracks are stopped below. */ }
+    }
+    audioStreamRef.current?.getTracks().forEach((track) => track.stop());
+  }, []);
 
   if (authLoading || loading) return <section className={"community-page wrap" + (mobileChatOpen ? " mobile-chat-open" : "") + (showCreateGroup ? " show-create-group" : "")}><p>{t.loading}</p></section>;
   if (!session) return <Navigate to="/connexion" replace state={{ from: "/community" }} />;
@@ -1310,6 +1675,11 @@ export default function CommunityPage() {
                         </form>
                       ) : message.deleted_at ? (
                         <p className="community-message-deleted">{t.deletedMessage}</p>
+                      ) : message.type === "attachment" && message.community_message_attachments?.[0] && isCommunityAudioMime(message.community_message_attachments[0].mime_type) ? (
+                        <CommunityAudioPlayer
+                          storagePath={message.community_message_attachments[0].storage_path}
+                          label={message.content}
+                        />
                       ) : message.type === "attachment" && message.community_message_attachments?.[0] ? (
                         <button className="community-attachment-link" type="button" onClick={() => void openAttachment(message.community_message_attachments![0].storage_path)}>
                           📎 {message.community_message_attachments[0].original_filename}
@@ -1348,9 +1718,34 @@ export default function CommunityPage() {
                   <input value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} maxLength={4000} placeholder={t.messagePlaceholder} />
                   <button className="community-button primary community-send-button" type="submit" disabled={!messageDraft.trim() || sending}>{t.send}</button>
                   <label className="community-attach-button" title={t.attach}>📎<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => setAttachmentFile(event.target.files?.[0] ?? null)} /></label>
+                  <button
+                    className={"community-mic-button" + (isRecording ? " is-recording" : "")}
+                    type="button"
+                    disabled={!selectedGroup || !isMember || sending || uploadingAttachment || startingAudio}
+                    aria-label={isRecording ? t.voiceStopLabel : t.voiceRecordLabel}
+                    aria-pressed={isRecording}
+                    title={isRecording ? t.voiceStopLabel : t.voiceRecordLabel}
+                    onPointerDown={handleMicPointerDown}
+                    onPointerUp={handleMicPointerUp}
+                    onPointerCancel={handleMicPointerCancel}
+                    onContextMenu={(event) => event.preventDefault()}
+                    onClick={(event) => {
+                      if (event.detail !== 0) return;
+                      if (isRecordingRef.current) stopAudioRecording();
+                      else void startAudioRecording();
+                    }}
+                  >
+                    {isRecording ? "■" : "🎙"}
+                  </button>
                 </form>
                 <div className="community-attachment-actions">
-                  <span className="community-attachment-note">{attachmentFile ? attachmentFile.name : t.attachmentComing}</span>
+                  <span className={isRecording ? "community-recording-status" : "community-attachment-note"}>
+                    {startingAudio
+                      ? t.voiceStarting
+                      : isRecording
+                        ? t.voiceRecording + " · " + formatAudioDuration(recordingElapsedMs) + " · " + (recordingMode === "hold" ? t.voiceHoldHint : t.voiceTapHint)
+                        : uploadingAttachment ? t.voiceSending : attachmentFile ? attachmentFile.name : t.attachmentComing}
+                  </span>
                   {attachmentFile && <button className="community-small-button" type="button" disabled={uploadingAttachment} onClick={() => void uploadAttachment()}>{uploadingAttachment ? t.uploading : t.attach}</button>}
                   {pendingAttachmentId && <button className="community-small-button" type="button" disabled={uploadingAttachment} onClick={() => void finalizeAttachment(pendingAttachmentId)}>{t.retryUpload}</button>}
                 </div>
