@@ -170,7 +170,7 @@ export default function AdminCourses({ adminId }: { adminId: string }) {
 
   return (
     <div>
-      <div className="row between"><h2>{t.courses}</h2>{!editing && <button className="btn primary small" onClick={() => setEditing("new")}>{t.new}</button>}</div>
+      <div className="row between"><h2>{t.courses}</h2>{!editing && <button className="btn primary small" disabled={busy || disciplines.length === 0} onClick={() => setEditing("new")}>{t.new}</button>}</div>
       <Feedback error={error} />
       <p className="notice">{t.archiveNotice}</p>
       {editing && (
