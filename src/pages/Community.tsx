@@ -20,7 +20,7 @@ type CommunityMessage = {
   id: string; group_id: string; session_id: string | null; user_id: string | null;
   type: string; content: string; created_at: string;
   edited_at: string | null; deleted_at: string | null; deleted_by: string | null;
-  profiles?: { first_name: string | null; last_name: string | null } | null;
+  profiles?: { first_name: string | null; last_name: string | null; avatar_url: string | null } | null;
   community_message_attachments?: { id: string; original_filename: string; storage_path: string; mime_type: string; byte_size: number }[];
 };
 type RosterMember = {
@@ -136,7 +136,40 @@ const subjectKeys: Subject[] = ["biology", "chemistry", "mathematics", "physics"
 const levelKeys: EducationLevel[] = ["high_school", "university", "professional", "self_taught"];
 
 function displayPerson(person?: { first_name: string | null; last_name: string | null } | null) {
-  return [person?.first_name, person?.last_name].filter(Boolean).join(" ").trim() || "NEXUS member";
+  return [person?.first_name, person?.last_name].filter(Boolean).join(" ").trim() || "Membre NEXUS";
+}
+
+function avatarInitials(person?: { first_name: string | null; last_name: string | null } | null) {
+  const initials = [person?.first_name, person?.last_name]
+    .map((value) => value?.trim().charAt(0) ?? "")
+    .filter(Boolean)
+    .join("")
+    .toLocaleUpperCase();
+  return initials || "N";
+}
+
+function safeAvatarUrl(value?: string | null) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function attachMessageAuthors(groupId: string, rows: CommunityMessage[]) {
+  const userIds = Array.from(new Set(rows.map((row) => row.user_id).filter((id): id is string => Boolean(id))));
+  if (userIds.length === 0) return rows;
+  const { data, error } = await supabase.rpc("get_community_message_authors", {
+    p_group_id: groupId,
+    p_user_ids: userIds
+  });
+  if (error) throw error;
+  const authors = new Map((data ?? []).map((author: {
+    user_id: string; first_name: string | null; last_name: string | null; avatar_url: string | null;
+  }) => [author.user_id, author]));
+  return rows.map((row) => ({ ...row, profiles: row.user_id ? authors.get(row.user_id) ?? null : null }));
 }
 
 export default function CommunityPage() {
@@ -252,12 +285,13 @@ export default function CommunityPage() {
     if (!userId) { setMessages([]); return; }
     try {
       const { data, error: messageError } = await supabase.from("community_messages")
-        .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,profiles!community_messages_user_id_fkey(first_name,last_name),community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
+        .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
         .eq("group_id", groupId).is("session_id", null)
         .order("created_at", { ascending: true }).limit(100);
       if (messageError) throw messageError;
-      const rows = (data ?? []) as unknown as CommunityMessage[];
-      if (rows.length === 0) { setMessages([]); return; }
+      const rawRows = (data ?? []) as unknown as CommunityMessage[];
+      if (rawRows.length === 0) { setMessages([]); return; }
+      const rows = await attachMessageAuthors(groupId, rawRows);
 
       const { data: hiddenRows, error: hiddenError } = await supabase
         .from("community_message_user_hides")
@@ -364,7 +398,7 @@ export default function CommunityPage() {
         setMessages((previous) => {
           const next = previous.filter((message) => message.id !== data.id);
           if (hiddenRow) return next;
-          return [...next, data as unknown as CommunityMessage].sort(
+          return [...next, enrichedMessage].sort(
             (a, b) => a.created_at.localeCompare(b.created_at)
           );
         });
@@ -869,7 +903,20 @@ export default function CommunityPage() {
                       onTouchMove={stopMessageLongPress}
                       onTouchCancel={stopMessageLongPress}
                     >
-                      <strong>{message.user_id === userId ? "Moi" : displayPerson(message.profiles)}</strong>
+                      <div className="community-message-author">
+                        <span className="community-avatar" aria-hidden="true">
+                          <span>{avatarInitials(message.profiles)}</span>
+                          {safeAvatarUrl(message.profiles?.avatar_url) && (
+                            <img
+                              src={safeAvatarUrl(message.profiles?.avatar_url) ?? undefined}
+                              alt=""
+                              loading="lazy"
+                              onError={(event) => { event.currentTarget.style.display = "none"; }}
+                            />
+                          )}
+                        </span>
+                        <strong>{message.user_id === userId ? "Moi" : displayPerson(message.profiles)}</strong>
+                      </div>
                       {editingMessageId === message.id ? (
                         <form className="community-edit-message-form" onSubmit={(event) => void saveMessageEdit(event)}>
                           <textarea
