@@ -1581,3 +1581,65 @@
   border-radius: inherit;
   object-fit: cover;
 }
+
+
+/* Mobile Live revision: remove the presentation panel and give the chat the full canvas. */
+@media (max-width: 767px) {
+  .community-live-overlay {
+    display: block;
+    padding: 0;
+    background: #10242d;
+  }
+  .community-live-shell {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .community-live-header {
+    flex: 0 0 auto;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .community-live-header h2 { font-size: 1rem; }
+  .community-live-header p { font-size: .72rem; }
+  .community-live-header-actions { flex: 0 0 auto; }
+  .community-live-end,
+  .community-live-close {
+    min-height: 36px;
+    padding: 7px 10px;
+    font-size: .72rem;
+  }
+  .community-live-body {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .community-live-stage {
+    display: none !important;
+  }
+  .community-live-chat {
+    display: flex;
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+  .community-live-chat-title {
+    flex: 0 0 auto;
+    padding: 9px 12px;
+  }
+  .community-live-messages {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 10px;
+  }
+  .community-live-compose {
+    flex: 0 0 auto;
+    padding: 9px 10px max(9px, env(safe-area-inset-bottom));
+  }
+}
