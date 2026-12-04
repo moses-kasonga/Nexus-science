@@ -58,6 +58,7 @@
 .community-message strong,.community-live-message strong { display:block; font-size:.78rem; color:var(--brand); }
 .community-message p,.community-live-message p { margin:4px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .community-message time,.community-live-message time { display:block; text-align:right; color:var(--muted); font-size:.68rem; }
+.community-message-read-status { display:block; width:fit-content; margin:3px 0 0 auto; font-size:.64rem; color:var(--muted); }
 .community-message-form { display:flex; gap:8px; border-top:1px solid var(--line); padding-top:14px; }
 .community-message-form input { flex:1; min-width:0; min-height:44px; border:1.5px solid var(--line); border-radius:999px; background:var(--bg); color:var(--ink); padding:0 15px; font:400 .95rem var(--sans); }
 .community-attachment-note { color:var(--muted); font-size:.72rem; margin:8px 0 0; }
