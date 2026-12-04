@@ -145,7 +145,7 @@ function avatarInitials(person?: { first_name: string | null; last_name: string 
     .filter(Boolean)
     .join("")
     .toLocaleUpperCase();
-  return initials || "N";
+  return initials || "NX";
 }
 
 function safeAvatarUrl(value?: string | null) {
@@ -383,25 +383,35 @@ export default function CommunityPage() {
       }, async (payload) => {
         const row = payload.new as { id?: string } | null;
         if (!row?.id || !userId) return;
-        const { data, error: refreshedError } = await supabase.from("community_messages")
-          .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,profiles!community_messages_user_id_fkey(first_name,last_name),community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
-          .eq("id", row.id).maybeSingle();
-        if (refreshedError) { setError(refreshedError.message); return; }
-        if (!data || data.session_id) return;
-        const { data: hiddenRow, error: hiddenError } = await supabase
-          .from("community_message_user_hides")
-          .select("message_id")
-          .eq("user_id", userId)
-          .eq("message_id", data.id)
-          .maybeSingle();
-        if (hiddenError) { setError(hiddenError.message); return; }
-        setMessages((previous) => {
-          const next = previous.filter((message) => message.id !== data.id);
-          if (hiddenRow) return next;
-          return [...next, enrichedMessage].sort(
-            (a, b) => a.created_at.localeCompare(b.created_at)
+        try {
+          const { data, error: refreshedError } = await supabase.from("community_messages")
+            .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
+            .eq("id", row.id).maybeSingle();
+          if (refreshedError) throw refreshedError;
+          if (!data || data.session_id) return;
+
+          const [enrichedMessage] = await attachMessageAuthors(
+            selectedGroupId,
+            [data as unknown as CommunityMessage]
           );
-        });
+          const { data: hiddenRow, error: hiddenError } = await supabase
+            .from("community_message_user_hides")
+            .select("message_id")
+            .eq("user_id", userId)
+            .eq("message_id", data.id)
+            .maybeSingle();
+          if (hiddenError) throw hiddenError;
+
+          setMessages((previous) => {
+            const next = previous.filter((message) => message.id !== data.id);
+            if (hiddenRow) return next;
+            return [...next, enrichedMessage].sort(
+              (a, b) => a.created_at.localeCompare(b.created_at)
+            );
+          });
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : t.error);
+        }
       })
       .on("postgres_changes", {
         event: "*", schema: "public", table: "live_sessions",
@@ -688,7 +698,10 @@ export default function CommunityPage() {
           <h1>{t.title}</h1>
           <p className="community-intro">{t.intro}</p>
         </div>
-        <div className="community-hero-mark" aria-hidden="true">🌍</div>
+        <div className="community-hero-actions">
+          <button className="community-button secondary community-profile-entry" type="button" onClick={() => setShowPreferences(true)}>{t.profile}</button>
+          <div className="community-hero-mark" aria-hidden="true">🌍</div>
+        </div>
       </header>
 
       {error && <div className="community-alert error" role="alert">{error}</div>}
@@ -697,7 +710,6 @@ export default function CommunityPage() {
       {!preferencesReady && !showPreferences && (
         <section className="community-preferences-prompt" aria-live="polite">
           <span>{t.profileSaved}</span>
-          <button className="community-small-button" type="button" onClick={() => setShowPreferences(true)}>{t.profile}</button>
         </section>
       )}
 
@@ -915,7 +927,7 @@ export default function CommunityPage() {
                             />
                           )}
                         </span>
-                        <strong>{message.user_id === userId ? "Moi" : displayPerson(message.profiles)}</strong>
+                        <strong>{displayPerson(message.profiles)}</strong>
                       </div>
                       {editingMessageId === message.id ? (
                         <form className="community-edit-message-form" onSubmit={(event) => void saveMessageEdit(event)}>
