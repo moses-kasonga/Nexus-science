@@ -95,7 +95,7 @@ export default function LiveSession({ groupId, sessionId, onClose }: Props) {
 
   const loadMessages = useCallback(async () => {
     const { data, error: loadError } = await supabase.from("community_messages")
-      .select("id,user_id,type,content,created_at,profiles(first_name,last_name)")
+      .select("id,user_id,type,content,created_at,profiles!community_messages_user_id_fkey(first_name,last_name)")
       .eq("group_id", groupId).eq("session_id", sessionId)
       .order("created_at", { ascending: true }).limit(100);
     if (loadError) { setError(loadError.message); return; }
@@ -122,12 +122,12 @@ export default function LiveSession({ groupId, sessionId, onClose }: Props) {
       }
       setLoading(true); setError("");
       const [groupResult, sessionResult, membershipResult] = await Promise.all([
-        supabase.from("community_groups").select("name").eq("id", groupId).single(),
-        supabase.from("live_sessions").select("id,group_id,host_id,title,status,started_at").eq("id", sessionId).single(),
+        supabase.from("community_groups").select("name").eq("id", groupId).maybeSingle(),
+        supabase.from("live_sessions").select("id,group_id,host_id,title,status,started_at").eq("id", sessionId).maybeSingle(),
         supabase.from("community_members").select("role,status").eq("group_id", groupId).eq("user_id", userId).maybeSingle()
       ]);
       if (!active) return;
-      if (groupResult.error || sessionResult.error || membershipResult.error || !sessionResult.data) {
+      if (groupResult.error || sessionResult.error || membershipResult.error || !groupResult.data || !sessionResult.data) {
         setError(groupResult.error?.message || sessionResult.error?.message || membershipResult.error?.message || t.error);
         setLoading(false);
         return;
@@ -155,7 +155,7 @@ export default function LiveSession({ groupId, sessionId, onClose }: Props) {
           const row = payload.new as { id?: string } | null;
           if (!row?.id) return;
           const { data } = await supabase.from("community_messages")
-            .select("id,session_id,user_id,type,content,created_at,profiles(first_name,last_name)")
+            .select("id,session_id,user_id,type,content,created_at,profiles!community_messages_user_id_fkey(first_name,last_name)")
             .eq("id", row.id).maybeSingle();
           if (!data || data.session_id !== sessionId) return;
           setMessages((previous) => {
