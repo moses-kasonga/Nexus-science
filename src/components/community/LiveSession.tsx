@@ -325,9 +325,10 @@ export default function LiveSession({ groupId, sessionId, onClose }: Props) {
               {participants.length === 0 ? <span>{t.noParticipants}</span> : participants.map((participant) => (
                 <span className="community-live-person" key={participant.user_id}>
                   <span className="community-live-avatar" aria-hidden="true">
-                    {safeAvatarUrl(participant.profiles?.avatar_url) ? (
+                    <span>{avatarInitials(participant.profiles)}</span>
+                    {safeAvatarUrl(participant.profiles?.avatar_url) && (
                       <img src={safeAvatarUrl(participant.profiles?.avatar_url) ?? undefined} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} />
-                    ) : <span>{avatarInitials(participant.profiles)}</span>}
+                    )}
                   </span>
                   <span>{personName(participant.profiles)}{participant.user_id === userId ? " · " + t.you : ""}{participant.is_speaker ? " · " + t.speaker : ""}</span>
                 </span>
@@ -342,9 +343,10 @@ export default function LiveSession({ groupId, sessionId, onClose }: Props) {
                 <article className={"community-live-message" + (message.user_id === userId ? " mine" : "")} key={message.id}>
                   <div className="community-live-message-author">
                     <span className="community-live-avatar" aria-hidden="true">
-                      {safeAvatarUrl(message.profiles?.avatar_url) ? (
+                      <span>{avatarInitials(message.profiles)}</span>
+                      {safeAvatarUrl(message.profiles?.avatar_url) && (
                         <img src={safeAvatarUrl(message.profiles?.avatar_url) ?? undefined} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.display = "none"; }} />
-                      ) : <span>{avatarInitials(message.profiles)}</span>}
+                      )}
                     </span>
                     <strong>{message.user_id === userId ? t.you : personName(message.profiles)}</strong>
                   </div>
