@@ -1950,7 +1950,7 @@ export default function CommunityPage() {
                 <div>
                   <p className="community-eyebrow">{selectedGroup.visibility === "private" ? t.privateLabel : t.publicLabel}</p>
                   <h2>{selectedGroup.name}</h2>
-                  <p className="community-muted">{selectedGroup.description || t[selectedGroup.subject]}</p>
+                  <p className="community-muted">{selectedGroup.description || getSubjectLabel(selectedGroup.subject)}</p>
                   {selectedGroup.course_id && <span className="community-course-tag">{t.course}: {courses.find((course) => course.id === selectedGroup.course_id)?.name ?? selectedGroup.course_id.slice(0, 8)}</span>}
                 </div>
                 <div className="community-live-actions">
@@ -2203,9 +2203,9 @@ export default function CommunityPage() {
             {selectedGroup ? (
               <>
                 <h3>{selectedGroup.name}</h3>
-                <p className="community-muted">{selectedGroup.description || t[selectedGroup.subject]}</p>
+                <p className="community-muted">{selectedGroup.description || getSubjectLabel(selectedGroup.subject)}</p>
                 <dl className="community-info-meta">
-                  <div><dt>{t.subject}</dt><dd>{t[selectedGroup.subject]}</dd></div>
+                  <div><dt>{t.subject}</dt><dd>{getSubjectLabel(selectedGroup.subject)}</dd></div>
                   <div><dt>{t.visibility}</dt><dd>{selectedGroup.visibility === "private" ? t.privateLabel : t.publicLabel}</dd></div>
                   {selectedGroup.education_level && (
                     <div><dt>{t.level}</dt><dd>{t[selectedGroup.education_level]}</dd></div>
