@@ -29,6 +29,7 @@
 .community-subject-option input { width:16px; min-height:16px; accent-color:var(--brand); }
 .community-button { display:inline-flex; align-items:center; justify-content:center; min-height:42px; border-radius:999px; padding:0 16px; border:1px solid var(--brand); background:transparent; color:var(--brand); font:700 .9rem var(--sans); cursor:pointer; }
 .community-button.primary { background:var(--brand); color:var(--brand-ink); }
+.community-send-button { border-radius:8px; padding-inline:18px; min-height:42px; }
 .community-button.live { background:#9f342b; border-color:#9f342b; color:white; }
 .community-button.secondary { background:var(--soft); border-color:var(--line); color:var(--ink); }
 .community-button:disabled,.community-small-button:disabled { opacity:.55; cursor:not-allowed; }
