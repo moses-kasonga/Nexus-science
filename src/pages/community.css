@@ -1643,3 +1643,28 @@
     padding: 9px 10px max(9px, env(safe-area-inset-bottom));
   }
 }
+
+
+/* Live revision layout: conversation takes the full available space on every device. */
+.community-live-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.community-live-stage {
+  display: none !important;
+}
+.community-live-chat {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.community-live-messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
