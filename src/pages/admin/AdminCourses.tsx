@@ -9,7 +9,11 @@ function CourseForm({ initial, busy, onSave, onCancel, disciplines, subdisciplin
     ?? disciplines.find((item) => item.name_fr.toLocaleLowerCase() === initial?.category?.trim().toLocaleLowerCase()
       || item.name_en.toLocaleLowerCase() === initial?.category?.trim().toLocaleLowerCase());
   const [disciplineSlug, setDisciplineSlug] = useState(matchedInitialDiscipline?.slug ?? (initial ? "" : disciplines[0]?.slug ?? ""));
-  const [subdisciplineSlug, setSubdisciplineSlug] = useState(initial?.subdiscipline_slug ?? "");
+  const matchedInitialSubdiscipline = subdisciplines.find((item) => item.discipline_slug === matchedInitialDiscipline?.slug
+    && (item.slug === initial?.subdiscipline_slug
+      || item.name_fr.toLocaleLowerCase() === initial?.subcategory?.trim().toLocaleLowerCase()
+      || item.name_en.toLocaleLowerCase() === initial?.subcategory?.trim().toLocaleLowerCase()));
+  const [subdisciplineSlug, setSubdisciplineSlug] = useState(matchedInitialSubdiscipline?.slug ?? "");
   const availableSubdisciplines = subdisciplines.filter((item) => item.discipline_slug === disciplineSlug);
   const t = useT({fr:{edit:"Modifier le cours",create:"Nouveau cours",name:"Nom du cours",category:"Discipline",subdiscipline:"Sous-discipline",description:"Description",published:"Publié (visible par tout le monde)",save:"Enregistrer",cancel:"Annuler"},en:{edit:"Edit course",create:"New course",name:"Course name",category:"Discipline",subdiscipline:"Subdiscipline",description:"Description",published:"Published (visible to everyone)",save:"Save",cancel:"Cancel"},pt:{edit:"Editar curso",create:"Novo curso",name:"Nome do curso",category:"Disciplina",subdiscipline:"Subdisciplina",description:"Descrição",published:"Publicado (visível para todos)",save:"Guardar",cancel:"Cancelar"},es:{edit:"Editar curso",create:"Nuevo curso",name:"Nombre del curso",category:"Disciplina",subdiscipline:"Subdisciplina",description:"Descripción",published:"Publicado (visible para todos)",save:"Guardar",cancel:"Cancelar"}});
   function submit(event: FormEvent<HTMLFormElement>) {
