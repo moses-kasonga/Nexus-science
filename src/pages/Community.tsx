@@ -466,13 +466,29 @@ export default function CommunityPage() {
     try {
       const { data, error: detailsError } = await supabase
         .from("community_message_reads")
-        .select("user_id,read_at,profiles!community_message_reads_user_id_fkey(first_name,last_name)")
+        .select("user_id,read_at")
         .eq("group_id", message.group_id)
         .eq("message_id", message.id)
         .neq("user_id", userId)
         .order("read_at", { ascending: false });
       if (detailsError) throw detailsError;
-      setReadDetails((data ?? []) as unknown as CommunityMessageReadDetail[]);
+
+      const receipts = (data ?? []) as { user_id: string; read_at: string }[];
+      const readerIds = Array.from(new Set(receipts.map((receipt) => receipt.user_id)));
+      const { data: readerProfiles, error: profilesError } = await supabase.rpc("get_community_message_authors", {
+        p_group_id: message.group_id,
+        p_user_ids: readerIds
+      });
+      if (profilesError) throw profilesError;
+
+      const profilesById = new Map(
+        ((readerProfiles ?? []) as { user_id: string; first_name: string | null; last_name: string | null }[])
+          .map((person) => [person.user_id, { first_name: person.first_name, last_name: person.last_name }])
+      );
+      setReadDetails(receipts.map((receipt) => ({
+        ...receipt,
+        profiles: profilesById.get(receipt.user_id) ?? null
+      })));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t.error);
       setReadDetails([]);
