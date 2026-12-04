@@ -222,7 +222,7 @@ async function fetchCommunityMessagePage(
   groupId: string,
   userId: string,
   cursor?: CommunityMessageCursor
-): Promise<{ rows: CommunityMessage[]; hasMore: boolean }> {
+): Promise<{ rows: CommunityMessage[]; hasMore: boolean; cursor: CommunityMessageCursor | null }> {
   let query = supabase.from("community_messages")
     .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,publication_status,community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
     .eq("group_id", groupId)
@@ -243,8 +243,13 @@ async function fetchCommunityMessagePage(
 
   const rawRows = (data ?? []) as unknown as CommunityMessage[];
   const hasMore = rawRows.length > COMMUNITY_MESSAGE_PAGE_SIZE;
-  const pageRows = rawRows.slice(0, COMMUNITY_MESSAGE_PAGE_SIZE).reverse();
-  if (pageRows.length === 0) return { rows: [], hasMore: false };
+  const selectedRows = rawRows.slice(0, COMMUNITY_MESSAGE_PAGE_SIZE);
+  const lastRawRow = selectedRows[selectedRows.length - 1];
+  const cursor = lastRawRow
+    ? { created_at: lastRawRow.created_at, id: lastRawRow.id }
+    : null;
+  const pageRows = selectedRows.reverse();
+  if (pageRows.length === 0) return { rows: [], hasMore: false, cursor: null };
 
   const enrichedRows = await attachMessageAuthors(groupId, pageRows);
   const { data: hiddenRows, error: hiddenError } = await supabase
@@ -258,7 +263,8 @@ async function fetchCommunityMessagePage(
   const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.message_id as string));
   return {
     rows: enrichedRows.filter((message) => !hiddenIds.has(message.id) && !message.deleted_at),
-    hasMore
+    hasMore,
+    cursor
   };
 }
 
@@ -291,6 +297,7 @@ export default function CommunityPage() {
 
   const [messages, setMessages] = useState<CommunityMessage[]>([]);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [olderMessageCursor, setOlderMessageCursor] = useState<CommunityMessageCursor | null>(null);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const messageLoadSequence = useRef(0);
@@ -388,7 +395,7 @@ export default function CommunityPage() {
     setLoadingMessages(true);
     setError("");
     try {
-      const { rows, hasMore } = await fetchCommunityMessagePage(groupId, userId);
+      const { rows, hasMore, cursor } = await fetchCommunityMessagePage(groupId, userId);
       if (
         requestSequence !== messageLoadSequence.current ||
         activeMessageGroupId.current !== groupId
@@ -396,6 +403,7 @@ export default function CommunityPage() {
 
       setMessages((previous) => merge ? mergeLatestCommunityPage(previous, rows) : rows);
       setHasMoreMessages((previous) => merge ? previous || hasMore : hasMore);
+      setOlderMessageCursor((previous) => merge ? previous ?? cursor : cursor);
     } catch (cause) {
       if (requestSequence === messageLoadSequence.current) {
         setError(cause instanceof Error ? cause.message : t.error);
@@ -409,11 +417,11 @@ export default function CommunityPage() {
   }, [userId, t.error]);
 
   const loadOlderMessages = useCallback(async () => {
-    const oldestMessage = messages[0];
+    const cursor = olderMessageCursor;
     if (
       !selectedGroupId ||
       !userId ||
-      !oldestMessage ||
+      !cursor ||
       !hasMoreMessages ||
       loadingOlderMessages
     ) return;
@@ -423,10 +431,7 @@ export default function CommunityPage() {
     setLoadingOlderMessages(true);
     setError("");
     try {
-      const { rows, hasMore } = await fetchCommunityMessagePage(groupId, userId, {
-        created_at: oldestMessage.created_at,
-        id: oldestMessage.id
-      });
+      const { rows, hasMore, cursor: nextCursor } = await fetchCommunityMessagePage(groupId, userId, cursor);
       if (
         requestSequence !== messageLoadSequence.current ||
         activeMessageGroupId.current !== groupId
@@ -438,6 +443,7 @@ export default function CommunityPage() {
         return Array.from(unique.values()).sort(compareCommunityMessages);
       });
       setHasMoreMessages(hasMore);
+      setOlderMessageCursor(nextCursor);
     } catch (cause) {
       if (requestSequence === messageLoadSequence.current) {
         setError(cause instanceof Error ? cause.message : t.error);
@@ -446,7 +452,7 @@ export default function CommunityPage() {
       setLoadingOlderMessages(false);
     }
   }, [
-    messages,
+    olderMessageCursor,
     selectedGroupId,
     userId,
     hasMoreMessages,
@@ -489,6 +495,7 @@ export default function CommunityPage() {
     messageLoadSequence.current += 1;
     setMessages([]);
     setHasMoreMessages(false);
+    setOlderMessageCursor(null);
     setLoadingMessages(false);
     setLoadingOlderMessages(false);
   }, [selectedGroupId]);
