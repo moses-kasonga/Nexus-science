@@ -32,6 +32,11 @@ type LiveSessionInfo = { id: string; host_id: string | null; title: string; stat
 const COMMUNITY_MESSAGE_PAGE_SIZE = 50;
 type CommunityMessageCursor = Pick<CommunityMessage, "created_at" | "id">;
 type CommunityMessageRead = { message_id: string; user_id: string };
+type CommunityMessageReadDetail = {
+  user_id: string;
+  read_at: string;
+  profiles?: { first_name: string | null; last_name: string | null } | null;
+};
 
 const copy = {
   fr: {
@@ -57,7 +62,7 @@ const copy = {
     sessionError: "Impossible d'ouvrir la Révision Live.", pendingCount: "en attente", allSubjects: "Toutes les matières",
     titleLive: "Révision", livePhase: "Phase 1 · Questions et réponses en temps réel · Sans audio ni vidéo",
     attachmentComing: "Images et PDF · 10 Mo maximum", attach: "Joindre", uploading: "Envoi…", retryUpload: "Finaliser l’envoi",
-    messageActions: "Actions du message", editMessage: "Modifier", deleteForMe: "Supprimer pour moi", deleteForEveryone: "Supprimer pour tout le monde", cancel: "Annuler", saveEdit: "Enregistrer", editedTag: "modifié", deletedMessage: "Ce message a été supprimé.", confirmDeleteMessage: "Supprimer ce message pour tout le monde ?", messageEdited: "Message modifié pour tous.", messageDeletedForMe: "Message supprimé de ta discussion.", messageDeletedForEveryone: "Message supprimé pour tout le monde.", deletedAttachmentCleanupPending: "Message supprimé pour tous. Le fichier privé est inaccessible, mais son nettoyage doit être réessayé.", sentStatus: "Envoyé", readByMembers: "Lu par {count}"
+    messageActions: "Actions du message", editMessage: "Modifier", deleteForMe: "Supprimer pour moi", deleteForEveryone: "Supprimer pour tout le monde", cancel: "Annuler", saveEdit: "Enregistrer", editedTag: "modifié", deletedMessage: "Ce message a été supprimé.", confirmDeleteMessage: "Supprimer ce message pour tout le monde ?", messageEdited: "Message modifié pour tous.", messageDeletedForMe: "Message supprimé de ta discussion.", messageDeletedForEveryone: "Message supprimé pour tout le monde.", deletedAttachmentCleanupPending: "Message supprimé pour tous. Le fichier privé est inaccessible, mais son nettoyage doit être réessayé.", sentStatus: "Envoyé", readByMembers: "Lu par {count}", readByTitle: "Vu par", readByEmpty: "Personne n’a encore lu ce message.", loadingReaders: "Chargement des lecteurs…", closeReaders: "Fermer", readAt: "Lu le"
   },
   en: {
     eyebrow: "NEXUS COMMUNITY", title: "Study with the world", intro: "Learn, exchange ideas and grow with a scientific community.",
@@ -82,7 +87,7 @@ const copy = {
     sessionError: "Unable to open Live revision.", pendingCount: "pending", allSubjects: "All subjects",
     titleLive: "Revision", livePhase: "Phase 1 · Real-time questions and answers · No audio or video",
     attachmentComing: "Images and PDF · 10 MB maximum", attach: "Attach", uploading: "Uploading…", retryUpload: "Finalize upload",
-    messageActions: "Message actions", editMessage: "Edit", deleteForMe: "Delete for me", deleteForEveryone: "Delete for everyone", cancel: "Cancel", saveEdit: "Save", editedTag: "edited", deletedMessage: "This message was deleted.", confirmDeleteMessage: "Delete this message for everyone?", messageEdited: "Message updated for everyone.", messageDeletedForMe: "Message removed from your chat.", messageDeletedForEveryone: "Message deleted for everyone.", deletedAttachmentCleanupPending: "Message deleted for everyone. The private file is inaccessible, but its cleanup must be retried.", sentStatus: "Sent", readByMembers: "Read by {count}"
+    messageActions: "Message actions", editMessage: "Edit", deleteForMe: "Delete for me", deleteForEveryone: "Delete for everyone", cancel: "Cancel", saveEdit: "Save", editedTag: "edited", deletedMessage: "This message was deleted.", confirmDeleteMessage: "Delete this message for everyone?", messageEdited: "Message updated for everyone.", messageDeletedForMe: "Message removed from your chat.", messageDeletedForEveryone: "Message deleted for everyone.", deletedAttachmentCleanupPending: "Message deleted for everyone. The private file is inaccessible, but its cleanup must be retried.", sentStatus: "Sent", readByMembers: "Read by {count}", readByTitle: "Seen by", readByEmpty: "No one has read this message yet.", loadingReaders: "Loading readers…", closeReaders: "Close", readAt: "Read at"
   },
   pt: {
     eyebrow: "NEXUS COMMUNITY", title: "Estuda com o mundo", intro: "Aprende, partilha ideias e evolui com uma comunidade científica.",
@@ -107,7 +112,7 @@ const copy = {
     sessionError: "Não foi possível abrir a Revisão Live.", pendingCount: "pendentes", allSubjects: "Todas as disciplinas",
     titleLive: "Revisão", livePhase: "Fase 1 · Perguntas e respostas em tempo real · Sem áudio ou vídeo",
     attachmentComing: "Imagens e PDF · máximo de 10 MB", attach: "Anexar", uploading: "A enviar…", retryUpload: "Finalizar envio",
-    messageActions: "Ações da mensagem", editMessage: "Editar", deleteForMe: "Eliminar para mim", deleteForEveryone: "Eliminar para todos", cancel: "Cancelar", saveEdit: "Guardar", editedTag: "editada", deletedMessage: "Esta mensagem foi eliminada.", confirmDeleteMessage: "Eliminar esta mensagem para todos?", messageEdited: "Mensagem atualizada para todos.", messageDeletedForMe: "Mensagem removida da tua conversa.", messageDeletedForEveryone: "Mensagem eliminada para todos.", deletedAttachmentCleanupPending: "Mensagem eliminada para todos. O ficheiro privado está inacessível, mas a limpeza deve ser repetida.", sentStatus: "Enviada", readByMembers: "Lida por {count}"
+    messageActions: "Ações da mensagem", editMessage: "Editar", deleteForMe: "Eliminar para mim", deleteForEveryone: "Eliminar para todos", cancel: "Cancelar", saveEdit: "Guardar", editedTag: "editada", deletedMessage: "Esta mensagem foi eliminada.", confirmDeleteMessage: "Eliminar esta mensagem para todos?", messageEdited: "Mensagem atualizada para todos.", messageDeletedForMe: "Mensagem removida da tua conversa.", messageDeletedForEveryone: "Mensagem eliminada para todos.", deletedAttachmentCleanupPending: "Mensagem eliminada para todos. O ficheiro privado está inacessível, mas a limpeza deve ser repetida.", sentStatus: "Enviada", readByMembers: "Lida por {count}", readByTitle: "Visto por", readByEmpty: "Ainda ninguém leu esta mensagem.", loadingReaders: "A carregar leitores…", closeReaders: "Fechar", readAt: "Lida em"
   },
   es: {
     eyebrow: "NEXUS COMMUNITY", title: "Estudia con el mundo", intro: "Aprende, comparte ideas y progresa con una comunidad científica.",
@@ -132,7 +137,7 @@ const copy = {
     sessionError: "No se pudo abrir la Revisión Live.", pendingCount: "pendientes", allSubjects: "Todas las materias",
     titleLive: "Revisión", livePhase: "Fase 1 · Preguntas y respuestas en tiempo real · Sin audio ni vídeo",
     attachmentComing: "Imágenes y PDF · máximo de 10 MB", attach: "Adjuntar", uploading: "Subiendo…", retryUpload: "Finalizar envío",
-    messageActions: "Acciones del mensaje", editMessage: "Editar", deleteForMe: "Eliminar para mí", deleteForEveryone: "Eliminar para todos", cancel: "Cancelar", saveEdit: "Guardar", editedTag: "editado", deletedMessage: "Este mensaje fue eliminado.", confirmDeleteMessage: "¿Eliminar este mensaje para todos?", messageEdited: "Mensaje actualizado para todos.", messageDeletedForMe: "Mensaje eliminado de tu conversación.", messageDeletedForEveryone: "Mensaje eliminado para todos.", deletedAttachmentCleanupPending: "Mensaje eliminado para todos. El archivo privado no es accesible, pero su limpieza debe reintentarse.", sentStatus: "Enviado", readByMembers: "Leído por {count}"
+    messageActions: "Acciones del mensaje", editMessage: "Editar", deleteForMe: "Eliminar para mí", deleteForEveryone: "Eliminar para todos", cancel: "Cancelar", saveEdit: "Guardar", editedTag: "editado", deletedMessage: "Este mensaje fue eliminado.", confirmDeleteMessage: "¿Eliminar este mensaje para todos?", messageEdited: "Mensaje actualizado para todos.", messageDeletedForMe: "Mensaje eliminado de tu conversación.", messageDeletedForEveryone: "Mensaje eliminado para todos.", deletedAttachmentCleanupPending: "Mensaje eliminado para todos. El archivo privado no es accesible, pero su limpieza debe reintentarse.", sentStatus: "Enviado", readByMembers: "Leído por {count}", readByTitle: "Visto por", readByEmpty: "Nadie ha leído este mensaje todavía.", loadingReaders: "Cargando lectores…", closeReaders: "Cerrar", readAt: "Leído el"
   }
 } as const;
 
@@ -298,6 +303,9 @@ export default function CommunityPage() {
 
   const [messages, setMessages] = useState<CommunityMessage[]>([]);
   const [messageReadCounts, setMessageReadCounts] = useState<Record<string, number>>({});
+  const [readDetailsMessage, setReadDetailsMessage] = useState<CommunityMessage | null>(null);
+  const [readDetails, setReadDetails] = useState<CommunityMessageReadDetail[]>([]);
+  const [loadingReadDetails, setLoadingReadDetails] = useState(false);
   const messageListRef = useRef<HTMLDivElement | null>(null);
   const messagesRef = useRef<CommunityMessage[]>([]);
   const observedReadMessageIds = useRef<Set<string>>(new Set());
@@ -449,6 +457,29 @@ export default function CommunityPage() {
       // Keep the chat responsive; receipt counts are supplementary metadata.
     }
   }, [userId, t.error]);
+
+  const openMessageReadDetails = useCallback(async (message: CommunityMessage) => {
+    if (!userId || message.user_id !== userId || message.group_id !== selectedGroupId) return;
+    setReadDetailsMessage(message);
+    setReadDetails([]);
+    setLoadingReadDetails(true);
+    try {
+      const { data, error: detailsError } = await supabase
+        .from("community_message_reads")
+        .select("user_id,read_at,profiles!community_message_reads_user_id_fkey(first_name,last_name)")
+        .eq("group_id", message.group_id)
+        .eq("message_id", message.id)
+        .neq("user_id", userId)
+        .order("read_at", { ascending: false });
+      if (detailsError) throw detailsError;
+      setReadDetails((data ?? []) as unknown as CommunityMessageReadDetail[]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+      setReadDetails([]);
+    } finally {
+      setLoadingReadDetails(false);
+    }
+  }, [userId, selectedGroupId, t.error]);
 
   useEffect(() => {
     if (!selectedGroupId) {
@@ -1271,11 +1302,17 @@ export default function CommunityPage() {
                       {message.edited_at && !message.deleted_at && <small className="community-message-edited">{t.editedTag}</small>}
                       <time>{new Date(message.created_at).toLocaleTimeString(language === "fr" ? "fr-FR" : language === "pt" ? "pt-PT" : language === "es" ? "es-ES" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</time>
                       {message.user_id === userId && (
-                        <small className="community-message-read-status" aria-live="polite">
+                        <button
+                          className="community-message-read-status community-message-read-trigger"
+                          type="button"
+                          aria-label={t.readByTitle}
+                          aria-haspopup="dialog"
+                          onClick={() => void openMessageReadDetails(message)}
+                        >
                           {messageReadCounts[message.id]
                             ? t.readByMembers.replace("{count}", String(messageReadCounts[message.id]))
                             : t.sentStatus}
-                        </small>
+                        </button>
                       )}
                     </article>
                   ))}
@@ -1374,6 +1411,48 @@ export default function CommunityPage() {
           />
         )}
       </div>
+      {readDetailsMessage && (
+        <div className="community-read-details-backdrop" role="presentation" onClick={() => setReadDetailsMessage(null)}>
+          <section
+            className="community-read-details"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.readByTitle}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="community-read-details-heading">
+              <div>
+                <span className="community-eyebrow">{t.readByTitle}</span>
+                <h2>{t.readByTitle}</h2>
+              </div>
+              <button className="community-link-button" type="button" onClick={() => setReadDetailsMessage(null)} aria-label={t.closeReaders}>×</button>
+            </div>
+            {loadingReadDetails ? (
+              <p className="community-muted">{t.loadingReaders}</p>
+            ) : readDetails.length === 0 ? (
+              <p className="community-muted">{t.readByEmpty}</p>
+            ) : (
+              <ul className="community-read-details-list">
+                {readDetails.map((reader) => (
+                  <li key={reader.user_id}>
+                    <span className="community-read-details-avatar" aria-hidden="true">
+                      {avatarInitials(reader.profiles)}
+                    </span>
+                    <span className="community-read-details-person">
+                      <strong>{displayPerson(reader.profiles)}</strong>
+                      <small>{t.readAt} {new Date(reader.read_at).toLocaleString(
+                        language === "fr" ? "fr-FR" : language === "pt" ? "pt-PT" : language === "es" ? "es-ES" : "en-GB",
+                        { dateStyle: "short", timeStyle: "short" }
+                      )}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button className="community-button secondary" type="button" onClick={() => setReadDetailsMessage(null)}>{t.closeReaders}</button>
+          </section>
+        </div>
+      )}
       {messageMenu && (
         <div className="community-message-menu-backdrop" role="presentation" onClick={() => setMessageMenu(null)}>
           <section
