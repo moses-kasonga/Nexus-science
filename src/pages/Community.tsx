@@ -29,6 +29,9 @@ type RosterMember = {
 };
 type LiveSessionInfo = { id: string; host_id: string | null; title: string; status: "live"; started_at: string };
 
+const COMMUNITY_MESSAGE_PAGE_SIZE = 50;
+type CommunityMessageCursor = Pick<CommunityMessage, "created_at" | "id">;
+
 const copy = {
   fr: {
     eyebrow: "NEXUS COMMUNITY", title: "Étudie avec le monde", intro: "Apprends, échange et progresse avec une communauté scientifique.",
@@ -196,6 +199,69 @@ async function attachMessageAuthors(
   }));
 }
 
+
+function compareCommunityMessages(a: CommunityMessage, b: CommunityMessage) {
+  return a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+}
+
+function mergeLatestCommunityPage(
+  previous: CommunityMessage[],
+  latestPage: CommunityMessage[]
+): CommunityMessage[] {
+  if (latestPage.length === 0) return [];
+  const oldestLatest = latestPage[0];
+  const olderCached = previous.filter(
+    (message) => compareCommunityMessages(message, oldestLatest) < 0
+  );
+  const unique = new Map<string, CommunityMessage>();
+  for (const message of [...olderCached, ...latestPage]) unique.set(message.id, message);
+  return Array.from(unique.values()).sort(compareCommunityMessages);
+}
+
+async function fetchCommunityMessagePage(
+  groupId: string,
+  userId: string,
+  cursor?: CommunityMessageCursor
+): Promise<{ rows: CommunityMessage[]; hasMore: boolean }> {
+  let query = supabase.from("community_messages")
+    .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,publication_status,community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
+    .eq("group_id", groupId)
+    .is("session_id", null);
+
+  if (cursor) {
+    query = query.or(
+      `created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`
+    );
+  }
+
+  const { data, error } = await query
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(COMMUNITY_MESSAGE_PAGE_SIZE + 1);
+
+  if (error) throw error;
+
+  const rawRows = (data ?? []) as unknown as CommunityMessage[];
+  const hasMore = rawRows.length > COMMUNITY_MESSAGE_PAGE_SIZE;
+  const pageRows = rawRows.slice(0, COMMUNITY_MESSAGE_PAGE_SIZE).reverse();
+  if (pageRows.length === 0) return { rows: [], hasMore: false };
+
+  const enrichedRows = await attachMessageAuthors(groupId, pageRows);
+  const { data: hiddenRows, error: hiddenError } = await supabase
+    .from("community_message_user_hides")
+    .select("message_id")
+    .eq("user_id", userId)
+    .in("message_id", pageRows.map((message) => message.id));
+
+  if (hiddenError) throw hiddenError;
+
+  const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.message_id as string));
+  return {
+    rows: enrichedRows.filter((message) => !hiddenIds.has(message.id) && !message.deleted_at),
+    hasMore
+  };
+}
+
 export default function CommunityPage() {
   const { session, profile, loading: authLoading } = useAuth();
   const language = useLanguage();
@@ -224,6 +290,11 @@ export default function CommunityPage() {
   const [creatingGroup, setCreatingGroup] = useState(false);
 
   const [messages, setMessages] = useState<CommunityMessage[]>([]);
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
+  const messageLoadSequence = useRef(0);
+  const activeMessageGroupId = useRef("");
   const [messageDraft, setMessageDraft] = useState("");
   const [messageMenu, setMessageMenu] = useState<CommunityMessage | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
@@ -305,33 +376,83 @@ export default function CommunityPage() {
     setLoading(false);
   }, [userId]);
 
-  const loadMessages = useCallback(async (groupId: string) => {
-    if (!userId) { setMessages([]); return; }
+  const loadMessages = useCallback(async (groupId: string, merge = false) => {
+    const requestSequence = ++messageLoadSequence.current;
+    if (!userId) {
+      setMessages([]);
+      setHasMoreMessages(false);
+      setLoadingMessages(false);
+      return;
+    }
+
+    setLoadingMessages(true);
+    setError("");
     try {
-      const { data, error: messageError } = await supabase.from("community_messages")
-        .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
-        .eq("group_id", groupId).is("session_id", null)
-        .order("created_at", { ascending: true }).limit(100);
-      if (messageError) throw messageError;
-      const rawRows = (data ?? []) as unknown as CommunityMessage[];
-      if (rawRows.length === 0) { setMessages([]); return; }
-      const rows = await attachMessageAuthors(groupId, rawRows);
+      const { rows, hasMore } = await fetchCommunityMessagePage(groupId, userId);
+      if (
+        requestSequence !== messageLoadSequence.current ||
+        activeMessageGroupId.current !== groupId
+      ) return;
 
-      const { data: hiddenRows, error: hiddenError } = await supabase
-        .from("community_message_user_hides")
-        .select("message_id")
-        .eq("user_id", userId)
-        .in("message_id", rows.map((message) => message.id));
-      if (hiddenError) throw hiddenError;
-
-      const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.message_id as string));
-      // Globally deleted messages remain as private tombstones for cleanup,
-      // but must never render as a "message was deleted" trace to any member.
-      setMessages(rows.filter((message) => !hiddenIds.has(message.id) && !message.deleted_at));
+      setMessages((previous) => merge ? mergeLatestCommunityPage(previous, rows) : rows);
+      setHasMoreMessages((previous) => merge ? previous || hasMore : hasMore);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t.error);
+      if (requestSequence === messageLoadSequence.current) {
+        setError(cause instanceof Error ? cause.message : t.error);
+      }
+    } finally {
+      if (
+        requestSequence === messageLoadSequence.current &&
+        activeMessageGroupId.current === groupId
+      ) setLoadingMessages(false);
     }
   }, [userId, t.error]);
+
+  const loadOlderMessages = useCallback(async () => {
+    const oldestMessage = messages[0];
+    if (
+      !selectedGroupId ||
+      !userId ||
+      !oldestMessage ||
+      !hasMoreMessages ||
+      loadingOlderMessages
+    ) return;
+
+    const groupId = selectedGroupId;
+    const requestSequence = messageLoadSequence.current;
+    setLoadingOlderMessages(true);
+    setError("");
+    try {
+      const { rows, hasMore } = await fetchCommunityMessagePage(groupId, userId, {
+        created_at: oldestMessage.created_at,
+        id: oldestMessage.id
+      });
+      if (
+        requestSequence !== messageLoadSequence.current ||
+        activeMessageGroupId.current !== groupId
+      ) return;
+
+      setMessages((previous) => {
+        const unique = new Map(previous.map((message) => [message.id, message]));
+        for (const message of rows) unique.set(message.id, message);
+        return Array.from(unique.values()).sort(compareCommunityMessages);
+      });
+      setHasMoreMessages(hasMore);
+    } catch (cause) {
+      if (requestSequence === messageLoadSequence.current) {
+        setError(cause instanceof Error ? cause.message : t.error);
+      }
+    } finally {
+      setLoadingOlderMessages(false);
+    }
+  }, [
+    messages,
+    selectedGroupId,
+    userId,
+    hasMoreMessages,
+    loadingOlderMessages,
+    t.error
+  ]);
 
   const loadLiveSession = useCallback(async (groupId: string) => {
     const { data, error: liveError } = await supabase.from("live_sessions")
@@ -362,6 +483,15 @@ export default function CommunityPage() {
     if (!userId) { setLoading(false); return; }
     void loadCommunity();
   }, [authLoading, userId, loadCommunity]);
+
+  useEffect(() => {
+    activeMessageGroupId.current = selectedGroupId;
+    messageLoadSequence.current += 1;
+    setMessages([]);
+    setHasMoreMessages(false);
+    setLoadingMessages(false);
+    setLoadingOlderMessages(false);
+  }, [selectedGroupId]);
 
   useEffect(() => { setLiveModalOpen(false); }, [selectedGroupId]);
 
@@ -407,19 +537,41 @@ export default function CommunityPage() {
         event: "*", schema: "public", table: "community_messages",
         filter: "group_id=eq." + selectedGroupId
       }, async (payload) => {
-        const row = payload.new as { id?: string } | null;
-        if (!row?.id || !userId) return;
+        const row = payload.new as {
+          id?: string;
+          session_id?: string | null;
+          deleted_at?: string | null;
+          publication_status?: string;
+        } | null;
+        const oldRow = payload.old as { id?: string } | null;
+        const messageId = row?.id ?? oldRow?.id;
+        if (!messageId) return;
+
+        if (
+          payload.eventType === "DELETE" ||
+          row?.session_id ||
+          row?.deleted_at ||
+          row?.publication_status === "pending" ||
+          row?.publication_status === "failed"
+        ) {
+          setMessages((previous) => previous.filter((message) => message.id !== messageId));
+          return;
+        }
+        if (!userId) return;
+
         try {
           const { data, error: refreshedError } = await supabase.from("community_messages")
-            .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
-            .eq("id", row.id).maybeSingle();
+            .select("id,group_id,session_id,user_id,type,content,created_at,edited_at,deleted_at,deleted_by,publication_status,community_message_attachments(id,original_filename,storage_path,mime_type,byte_size)")
+            .eq("id", messageId)
+            .maybeSingle();
           if (refreshedError) throw refreshedError;
-          if (!data || data.session_id) {
-            setMessages((previous) => previous.filter((message) => message.id !== row.id));
-            return;
-          }
-          if (data.deleted_at) {
-            setMessages((previous) => previous.filter((message) => message.id !== data.id));
+          if (
+            !data ||
+            data.session_id ||
+            data.deleted_at ||
+            data.publication_status !== "published"
+          ) {
+            setMessages((previous) => previous.filter((message) => message.id !== messageId));
             return;
           }
 
@@ -436,11 +588,10 @@ export default function CommunityPage() {
           if (hiddenError) throw hiddenError;
 
           setMessages((previous) => {
-            const next = previous.filter((message) => message.id !== data.id);
-            if (hiddenRow) return next;
-            return [...next, enrichedMessage].sort(
-              (a, b) => a.created_at.localeCompare(b.created_at)
-            );
+            if (hiddenRow) return previous.filter((message) => message.id !== data.id);
+            const next = new Map(previous.map((message) => [message.id, message]));
+            next.set(data.id, enrichedMessage);
+            return Array.from(next.values()).sort(compareCommunityMessages);
           });
         } catch (cause) {
           setError(cause instanceof Error ? cause.message : t.error);
@@ -450,7 +601,10 @@ export default function CommunityPage() {
         event: "*", schema: "public", table: "live_sessions",
         filter: "group_id=eq." + selectedGroupId
       }, () => { void loadLiveSession(selectedGroupId); })
-      .subscribe();
+      .subscribe((status) => {
+        // Reconcile the latest page after initial connection and every Realtime reconnect.
+        if (status === "SUBSCRIBED") void loadMessages(selectedGroupId, true);
+      });
 
     return () => { void supabase.removeChannel(channel); };
   }, [selectedGroupId, isMember, isModerator, userId, loadMessages, loadLiveSession, loadRoster]);
@@ -939,7 +1093,27 @@ export default function CommunityPage() {
                   <h2>{t.chat}</h2><span className="community-count">{messages.length}</span>
                 </div>
                 <div className="community-message-list" aria-live="polite">
-                  {messages.length === 0 ? <p className="community-muted">{t.noMessages}</p> : messages.map((message) => (
+                  {hasMoreMessages && (
+                    <button
+                      className="community-small-button community-history-load"
+                      type="button"
+                      onClick={() => void loadOlderMessages()}
+                      disabled={loadingOlderMessages || loadingMessages}
+                    >
+                      {loadingOlderMessages
+                        ? t.uploading
+                        : language === "fr"
+                          ? "Charger les messages précédents"
+                          : language === "pt"
+                            ? "Carregar mensagens anteriores"
+                            : language === "es"
+                              ? "Cargar mensajes anteriores"
+                              : "Load earlier messages"}
+                    </button>
+                  )}
+                  {messages.length === 0
+                    ? <p className="community-muted">{loadingMessages ? t.loading : t.noMessages}</p>
+                    : messages.map((message) => (
                     <article
                       className={"community-message" + (message.user_id === userId ? " mine" : "") + (message.deleted_at ? " deleted" : "")}
                       key={message.id}
