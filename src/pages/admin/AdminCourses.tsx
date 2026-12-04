@@ -2,19 +2,40 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { addSchedule, assignTeacher, archiveCourse, unarchiveCourse, deleteLesson, deleteSchedule, listAllCourses, listCourseLessons, listPeople, personName, saveCourse, saveLesson, setScheduleStatus, unassignTeacher, type AdminCourse, type AdminSchedule, type PersonRow } from "../../lib/adminData";
 import { Feedback, dayLabel, errorText } from "./shared";
 import { dateLocale, useLanguage, useT } from "../../lib/i18n";
+import { fetchScientificTaxonomy, localizedDisciplineName, localizedSubdisciplineName, type ScientificDiscipline, type ScientificSubdiscipline, type ScientificLanguage } from "../../lib/scientificTaxonomy";
 
-function CourseForm({ initial, busy, onSave, onCancel }: { initial?: AdminCourse; busy: boolean; onSave: (value: { name: string; category: string; description: string; published: boolean }) => void; onCancel: () => void }) {
-  const t = useT({fr:{edit:"Modifier le cours",create:"Nouveau cours",name:"Nom du cours",category:"Catégorie",placeholder:"Biologie, Chimie, Physique…",description:"Description",published:"Publié (visible par tout le monde)",save:"Enregistrer",cancel:"Annuler"},en:{edit:"Edit course",create:"New course",name:"Course name",category:"Category",placeholder:"Biology, Chemistry, Physics…",description:"Description",published:"Published (visible to everyone)",save:"Save",cancel:"Cancel"},pt:{edit:"Editar curso",create:"Novo curso",name:"Nome do curso",category:"Categoria",placeholder:"Biologia, Química, Física…",description:"Descrição",published:"Publicado (visível para todos)",save:"Guardar",cancel:"Cancelar"},es:{edit:"Editar curso",create:"Nuevo curso",name:"Nombre del curso",category:"Categoría",placeholder:"Biología, Química, Física…",description:"Descripción",published:"Publicado (visible para todos)",save:"Guardar",cancel:"Cancelar"}});
+function CourseForm({ initial, busy, onSave, onCancel, disciplines, subdisciplines, language }: { initial?: AdminCourse; busy: boolean; disciplines: ScientificDiscipline[]; subdisciplines: ScientificSubdiscipline[]; language: ScientificLanguage; onSave: (value: { name: string; category: string; subcategory: string; discipline_slug: string; subdiscipline_slug: string | null; description: string; published: boolean }) => void; onCancel: () => void }) {
+  const matchedInitialDiscipline = disciplines.find((item) => item.slug === initial?.discipline_slug)
+    ?? disciplines.find((item) => item.name_fr.toLocaleLowerCase() === initial?.category?.trim().toLocaleLowerCase()
+      || item.name_en.toLocaleLowerCase() === initial?.category?.trim().toLocaleLowerCase());
+  const [disciplineSlug, setDisciplineSlug] = useState(matchedInitialDiscipline?.slug ?? (initial ? "" : disciplines[0]?.slug ?? ""));
+  const matchedInitialSubdiscipline = subdisciplines.find((item) => item.discipline_slug === matchedInitialDiscipline?.slug
+    && (item.slug === initial?.subdiscipline_slug
+      || item.name_fr.toLocaleLowerCase() === initial?.subcategory?.trim().toLocaleLowerCase()
+      || item.name_en.toLocaleLowerCase() === initial?.subcategory?.trim().toLocaleLowerCase()));
+  const [subdisciplineSlug, setSubdisciplineSlug] = useState(matchedInitialSubdiscipline?.slug ?? "");
+  const availableSubdisciplines = subdisciplines.filter((item) => item.discipline_slug === disciplineSlug);
+  const t = useT({fr:{edit:"Modifier le cours",create:"Nouveau cours",name:"Nom du cours",category:"Discipline",subdiscipline:"Sous-discipline",description:"Description",published:"Publié (visible par tout le monde)",save:"Enregistrer",cancel:"Annuler"},en:{edit:"Edit course",create:"New course",name:"Course name",category:"Discipline",subdiscipline:"Subdiscipline",description:"Description",published:"Published (visible to everyone)",save:"Save",cancel:"Cancel"},pt:{edit:"Editar curso",create:"Novo curso",name:"Nome do curso",category:"Disciplina",subdiscipline:"Subdisciplina",description:"Descrição",published:"Publicado (visível para todos)",save:"Guardar",cancel:"Cancelar"},es:{edit:"Editar curso",create:"Nuevo curso",name:"Nombre del curso",category:"Disciplina",subdiscipline:"Subdisciplina",description:"Descripción",published:"Publicado (visible para todos)",save:"Guardar",cancel:"Cancelar"}});
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    onSave({ name: String(form.get("name") ?? ""), category: String(form.get("category") ?? ""), description: String(form.get("description") ?? ""), published: form.get("published") === "on" });
+    const discipline = disciplines.find((item) => item.slug === disciplineSlug);
+    const subdiscipline = availableSubdisciplines.find((item) => item.slug === subdisciplineSlug);
+    if (!discipline) return;
+    onSave({ name: String(form.get("name") ?? ""), category: discipline.name_fr, subcategory: subdiscipline?.name_fr ?? "", discipline_slug: discipline.slug, subdiscipline_slug: subdiscipline?.slug ?? null, description: String(form.get("description") ?? ""), published: form.get("published") === "on" });
   }
   return (
     <form className="form panel" onSubmit={submit}>
       <h3>{initial ? t.edit : t.create}</h3>
       <label>{t.name}<input name="name" required maxLength={150} defaultValue={initial?.name ?? ""} /></label>
-      <label>{t.category}<input name="category" required maxLength={80} placeholder={t.placeholder} defaultValue={initial?.category ?? ""} /></label>
+      <label>{t.category}<select name="discipline_slug" required value={disciplineSlug} onChange={(event) => { setDisciplineSlug(event.target.value); setSubdisciplineSlug(""); }}>
+          <option value="" disabled>Choisir une discipline</option>
+          {disciplines.map((discipline) => <option key={discipline.slug} value={discipline.slug}>{localizedDisciplineName(discipline, language)}</option>)}
+        </select></label>
+        <label>{t.subdiscipline}<select name="subdiscipline_slug" value={subdisciplineSlug} onChange={(event) => setSubdisciplineSlug(event.target.value)}>
+          <option value="">—</option>
+          {availableSubdisciplines.map((item) => <option key={item.slug} value={item.slug}>{localizedSubdisciplineName(item, language)}</option>)}
+        </select></label>
       <label>{t.description}<textarea name="description" rows={4} maxLength={2000} defaultValue={initial?.description ?? ""} /></label>
       <label className="check"><input type="checkbox" name="published" defaultChecked={initial?.published ?? false} /> {t.published}</label>
       <div className="row"><button className="btn primary" type="submit" disabled={busy}>{t.save}</button><button className="btn" type="button" onClick={onCancel}>{t.cancel}</button></div>
@@ -104,17 +125,25 @@ function LessonManager({ courseId, busy, onRun }: { courseId: string; busy: bool
 }
 
 export default function AdminCourses({ adminId }: { adminId: string }) {
-  const locale = dateLocale[useLanguage()];
+  const language = useLanguage();
+  const locale = dateLocale[language];
   const t = useT({fr:{courses:"Cours",new:"Nouveau cours",loading:"Chargement…",none:"Aucun cours pour le moment.",published:"Publié",draft:"Brouillon",scheduled:"Planifiée",cancelled:"Annulée",edit:"Modifier",unpublish:"Dépublier",publish:"Publier",remove:"Supprimer",confirmCourse:"Supprimer définitivement « {name} », ses sessions, ses leçons et ses inscriptions ?",sessions:"Sessions",noSessions:"Aucune session.",sessionState:"État de la session",deleteSession:"Supprimer cette session ?",teachers:"Enseignants du cours",noTeachers:"Aucun enseignant attribué.",removeTeacher:"Retirer",teacherChangeReason:"Motif de la modification de l’affectation (3 à 1000 caractères)",teacherReasonInvalid:"Le motif doit contenir entre 3 et 1000 caractères.",assign:"Attribuer un enseignant",choose:"Choisir…",assignButton:"Attribuer",noneAvailable:"Aucun enseignant disponible : invitez-en un depuis l'onglet « Enseignants ».",archiveNotice:"L’archivage dépublie une formation sans supprimer ses leçons, inscriptions ni évaluations. Les élèves déjà inscrits conservent leur accès.",archive:"Archiver",archived:"Formations archivées",unarchive:"Restaurer",confirmArchive:"Archiver « {name} » ? Les inscriptions et l’historique seront conservés.",archiveReason:"Motif de l’archivage (minimum 3 caractères)",unarchiveReason:"Motif de la restauration (minimum 3 caractères)",activeNone:"Aucun cours actif pour le moment.",willRestorePublished:"Sera restauré comme publié",willRestoreDraft:"Sera restauré comme brouillon",archiveReasonLabel:"Motif",archivedOn:"Archivé le"},en:{courses:"Courses",new:"New course",loading:"Loading…",none:"No courses yet.",published:"Published",draft:"Draft",scheduled:"Scheduled",cancelled:"Cancelled",edit:"Edit",unpublish:"Unpublish",publish:"Publish",remove:"Delete",confirmCourse:"Permanently delete “{name}”, its sessions, lessons and enrollments?",sessions:"Sessions",noSessions:"No sessions.",sessionState:"Session status",deleteSession:"Delete this session?",teachers:"Course teachers",noTeachers:"No teacher assigned.",removeTeacher:"Remove",teacherChangeReason:"Reason for changing this teacher assignment (3 to 1000 characters)",teacherReasonInvalid:"The reason must contain between 3 and 1000 characters.",assign:"Assign a teacher",choose:"Choose…",assignButton:"Assign",noneAvailable:"No teacher available. Invite one from the Teachers tab.",archiveNotice:"Archiving unpublishes a course without deleting its lessons, enrollments or assessments. Existing enrolled students keep their access.",archive:"Archive",archived:"Archived courses",unarchive:"Restore",confirmArchive:"Archive “{name}”? Enrollments and academic history will be preserved.",archiveReason:"Reason for archiving (at least 3 characters)",unarchiveReason:"Reason for restoration (at least 3 characters)",activeNone:"No active courses at the moment.",willRestorePublished:"Will be restored as published",willRestoreDraft:"Will be restored as a draft",archiveReasonLabel:"Reason",archivedOn:"Archived on"},pt:{courses:"Cursos",new:"Novo curso",loading:"A carregar…",none:"Ainda não existem cursos.",published:"Publicado",draft:"Rascunho",scheduled:"Agendada",cancelled:"Cancelada",edit:"Editar",unpublish:"Retirar publicação",publish:"Publicar",remove:"Eliminar",confirmCourse:"Eliminar definitivamente « {name} », as suas sessões, aulas e inscrições?",sessions:"Sessões",noSessions:"Não existem sessões.",sessionState:"Estado da sessão",deleteSession:"Eliminar esta sessão?",teachers:"Professores do curso",noTeachers:"Nenhum professor atribuído.",removeTeacher:"Retirar",teacherChangeReason:"Motivo da alteração da atribuição (3 a 1000 caracteres)",teacherReasonInvalid:"O motivo deve conter entre 3 e 1000 caracteres.",assign:"Atribuir um professor",choose:"Escolher…",assignButton:"Atribuir",noneAvailable:"Não há professores disponíveis: convide um no separador « Professores ».",archiveNotice:"O arquivamento retira a publicação sem eliminar aulas, inscrições ou avaliações. Os alunos já inscritos mantêm o acesso.",archive:"Arquivar",archived:"Cursos arquivados",unarchive:"Restaurar",confirmArchive:"Arquivar « {name} »? As inscrições e o histórico serão preservados.",archiveReason:"Motivo do arquivamento (mínimo de 3 caracteres)",unarchiveReason:"Motivo da restauração (mínimo de 3 caracteres)",activeNone:"Não existem cursos ativos neste momento.",willRestorePublished:"Será restaurado como publicado",willRestoreDraft:"Será restaurado como rascunho",archiveReasonLabel:"Motivo",archivedOn:"Arquivado em"},es:{courses:"Cursos",new:"Nuevo curso",loading:"Cargando…",none:"Todavía no hay cursos.",published:"Publicado",draft:"Borrador",scheduled:"Programada",cancelled:"Cancelada",edit:"Editar",unpublish:"Retirar publicación",publish:"Publicar",remove:"Eliminar",confirmCourse:"¿Eliminar definitivamente « {name} », sus sesiones, lecciones e inscripciones?",sessions:"Sesiones",noSessions:"No hay sesiones.",sessionState:"Estado de la sesión",deleteSession:"¿Eliminar esta sesión?",teachers:"Profesores del curso",noTeachers:"No hay profesores asignados.",removeTeacher:"Retirar",teacherChangeReason:"Motivo del cambio de asignación (de 3 a 1000 caracteres)",teacherReasonInvalid:"El motivo debe tener entre 3 y 1000 caracteres.",assign:"Asignar un profesor",choose:"Elegir…",assignButton:"Asignar",noneAvailable:"No hay profesores disponibles: invita a uno desde la pestaña « Profesores ».",archiveNotice:"El archivado retira la publicación sin eliminar lecciones, inscripciones ni evaluaciones. Los alumnos ya inscritos mantienen el acceso.",archive:"Archivar",archived:"Cursos archivados",unarchive:"Restaurar",confirmArchive:"¿Archivar « {name} »? Se conservarán las inscripciones y el historial.",archiveReason:"Motivo del archivado (mínimo 3 caracteres)",unarchiveReason:"Motivo de la restauración (mínimo 3 caracteres)",activeNone:"No hay cursos activos en este momento.",willRestorePublished:"Se restaurará como publicado",willRestoreDraft:"Se restaurará como borrador",archiveReasonLabel:"Motivo",archivedOn:"Archivado el"}});
   const [courses, setCourses] = useState<AdminCourse[] | null>(null);
   const [people, setPeople] = useState<PersonRow[]>([]);
+  const [disciplines, setDisciplines] = useState<ScientificDiscipline[]>([]);
+  const [subdisciplines, setSubdisciplines] = useState<ScientificSubdiscipline[]>([]);
   const [editing, setEditing] = useState<AdminCourse | "new" | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const reload = useCallback(async () => {
-    try { const [list, accounts] = await Promise.all([listAllCourses(), listPeople()]); setCourses(list); setPeople(accounts); }
-    catch (cause) { setError(errorText(cause)); setCourses((current) => current ?? []); }
+    try {
+      const [list, accounts, taxonomy] = await Promise.all([listAllCourses(), listPeople(), fetchScientificTaxonomy()]);
+      setCourses(list);
+      setPeople(accounts);
+      setDisciplines(taxonomy.disciplines);
+      setSubdisciplines(taxonomy.subdisciplines);
+    } catch (cause) { setError(errorText(cause)); setCourses((current) => current ?? []); }
   }, []);
   useEffect(() => { void reload(); }, [reload]);
 
@@ -141,11 +170,11 @@ export default function AdminCourses({ adminId }: { adminId: string }) {
 
   return (
     <div>
-      <div className="row between"><h2>{t.courses}</h2>{!editing && <button className="btn primary small" onClick={() => setEditing("new")}>{t.new}</button>}</div>
+      <div className="row between"><h2>{t.courses}</h2>{!editing && <button className="btn primary small" disabled={busy || disciplines.length === 0} onClick={() => setEditing("new")}>{t.new}</button>}</div>
       <Feedback error={error} />
       <p className="notice">{t.archiveNotice}</p>
       {editing && (
-        <CourseForm initial={editing === "new" ? undefined : editing} busy={busy} onCancel={() => setEditing(null)}
+        <CourseForm key={editing === "new" ? "new" : editing.id} initial={editing === "new" ? undefined : editing} busy={busy} disciplines={disciplines} subdisciplines={subdisciplines} language={language} onCancel={() => setEditing(null)}
           onSave={(value) => void run(async () => { await saveCourse({ ...value, id: editing === "new" ? undefined : editing.id }, adminId); setEditing(null); })} />
       )}
       {courses === null && <p className="muted" role="status">{t.loading}</p>}
@@ -154,6 +183,11 @@ export default function AdminCourses({ adminId }: { adminId: string }) {
         {activeCourses.map((course) => {
           const assigned = course.course_teachers.map((item) => item.teacher_id);
           const available = teachers.filter((teacher) => !assigned.includes(teacher.id));
+          const discipline = disciplines.find((item) => item.slug === course.discipline_slug)
+            ?? disciplines.find((item) => item.name_fr.toLocaleLowerCase() === course.category.trim().toLocaleLowerCase()
+              || item.name_en.toLocaleLowerCase() === course.category.trim().toLocaleLowerCase());
+          const subdiscipline = discipline ? subdisciplines.find((item) => item.discipline_slug === discipline.slug
+            && (item.slug === course.subdiscipline_slug || item.name_fr.toLocaleLowerCase() === (course.subcategory ?? "").trim().toLocaleLowerCase())) : undefined;
           return (
             <li key={course.id} className="panel">
               <div className="row between">
@@ -163,7 +197,14 @@ export default function AdminCourses({ adminId }: { adminId: string }) {
               {course.description && <p className="muted">{course.description}</p>}
               <div className="row">
                 <button className="btn small" disabled={busy} onClick={() => setEditing(course)}>{t.edit}</button>
-                <button className="btn small" disabled={busy} onClick={() => void run(() => saveCourse({ id: course.id, name: course.name, category: course.category, description: course.description ?? "", published: !course.published }, adminId))}>{course.published ? t.unpublish : t.publish}</button>
+                <button className="btn small" disabled={busy || !discipline} onClick={() => {
+                  if (!discipline) { setError("Rattachez d’abord cette formation à une discipline du catalogue."); return; }
+                  void run(() => saveCourse({
+                    id: course.id, name: course.name, category: discipline.name_fr,
+                    subcategory: subdiscipline?.name_fr ?? "", discipline_slug: discipline.slug,
+                    subdiscipline_slug: subdiscipline?.slug ?? null, description: course.description ?? "", published: !course.published,
+                  }, adminId));
+                }}>{course.published ? t.unpublish : t.publish}</button>
                 <button
                   className="btn small"
                   disabled={busy}

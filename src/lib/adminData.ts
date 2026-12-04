@@ -9,7 +9,7 @@ function fail(error: { message: string } | null, fallback: string): never {
 }
 
 export type AdminSchedule = { id: string; start_date: string; end_date: string; status: "scheduled" | "published" | "cancelled" };
-export type AdminCourse = { id: string; name: string; category: string; description: string | null; published: boolean; archived_at: string | null; archive_reason: string | null; published_before_archive: boolean | null; course_schedules: AdminSchedule[]; course_teachers: { teacher_id: string }[] };
+export type AdminCourse = { id: string; name: string; category: string; subcategory: string | null; discipline_slug: string | null; subdiscipline_slug: string | null; description: string | null; published: boolean; archived_at: string | null; archive_reason: string | null; published_before_archive: boolean | null; course_schedules: AdminSchedule[]; course_teachers: { teacher_id: string }[] };
 export type PersonRow = { id: string; first_name: string | null; last_name: string | null; email: string | null; role: Role; created_at?: string };
 export type EnrollmentRow = { id: string; student_id: string; status: "active" | "revoked"; created_at: string };
 export type InvitationRow = { id: string; email: string; expires_at: string; used_at: string | null; revoked_at: string | null; created_at: string };
@@ -23,7 +23,7 @@ export function personName(person?: Pick<PersonRow, "first_name" | "last_name" |
 // ---------- Cours ----------
 export async function listAllCourses(): Promise<AdminCourse[]> {
   const { data, error } = await supabase.from("courses")
-    .select("id, name, category, description, published, archived_at, archive_reason, published_before_archive, course_schedules(id, start_date, end_date, status), course_teachers(teacher_id)")
+    .select("id, name, category, subcategory, discipline_slug, subdiscipline_slug, description, published, archived_at, archive_reason, published_before_archive, course_schedules(id, start_date, end_date, status), course_teachers(teacher_id)")
     .order("name", { ascending: true });
   if (error) fail(error, message("coursesLoad"));
   return ((data ?? []) as AdminCourse[]).map((course) => ({ ...course, course_schedules: [...course.course_schedules].sort((a, b) => a.start_date.localeCompare(b.start_date)) }));
@@ -37,13 +37,28 @@ async function prepareCourseTranslations(courseId: string): Promise<void> {
   }
 }
 
-export async function saveCourse(input: { id?: string; name: string; category: string; description: string; published: boolean }, adminId: string): Promise<void> {
-  const row = { name: input.name.trim(), category: input.category.trim(), description: input.description.trim() || null, published: input.published, updated_at: new Date().toISOString() };
-  const result = input.id
-    ? await supabase.from("courses").update(row).eq("id", input.id).select("id").single()
-    : await supabase.from("courses").insert({ ...row, admin_id: adminId }).select("id").single();
-  if (result.error) fail(result.error, message("courseSave"));
-  if (input.published && result.data?.id) await prepareCourseTranslations(result.data.id);
+export async function saveCourse(input: { id?: string; name: string; category: string; subcategory: string | null; discipline_slug: string; subdiscipline_slug: string | null; description: string; published: boolean }, adminId: string): Promise<void> {
+  const row = {
+    name: input.name.trim(),
+    category: input.category.trim(),
+    subcategory: input.subcategory?.trim() || null,
+    discipline_slug: input.discipline_slug,
+    subdiscipline_slug: input.subdiscipline_slug,
+    description: input.description.trim() || null,
+    published: input.published,
+    updated_at: new Date().toISOString(),
+  };
+  try {
+    const result = input.id
+      ? await supabase.from("courses").update(row).eq("id", input.id).select("id").maybeSingle()
+      : await supabase.from("courses").insert({ ...row, admin_id: adminId }).select("id").maybeSingle();
+    if (result.error) fail(result.error, message("courseSave"));
+    if (!result.data?.id) throw new Error("The course was not saved. No course ID was returned.");
+    if (input.published) await prepareCourseTranslations(result.data.id);
+  } catch (cause) {
+    if (cause instanceof Error) throw cause;
+    throw new Error(message("courseSave"));
+  }
 }
 
 export async function archiveCourse(id: string, reason: string): Promise<void> {

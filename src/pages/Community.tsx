@@ -7,8 +7,12 @@ import LiveSession from "../components/community/LiveSession";
 import "./community.css";
 
 type EducationLevel = "high_school" | "university" | "professional" | "self_taught";
-type Subject = "biology" | "chemistry" | "mathematics" | "physics" | "health";
-type GroupSubject = Subject | "general";
+type Subject = string;
+type GroupSubject = string;
+type ScientificDiscipline = {
+  slug: string; name_fr: string; name_en: string; name_pt: string; name_es: string;
+  sort_order: number;
+};
 type CommunityGroup = {
   id: string; name: string; description: string; visibility: "public" | "private";
   subject: GroupSubject; education_level: EducationLevel | null; course_id: string | null;
@@ -182,8 +186,11 @@ const copy = {
   }
 } as const;
 
-const subjectKeys: Subject[] = ["biology", "chemistry", "mathematics", "physics", "health"];
 const levelKeys: EducationLevel[] = ["high_school", "university", "professional", "self_taught"];
+
+function disciplineLabel(discipline: ScientificDiscipline, language: "fr" | "en" | "pt" | "es"): string {
+  return discipline[`name_${language}`] || discipline.name_en || discipline.name_fr;
+}
 
 function displayPerson(person?: { first_name: string | null; last_name: string | null } | null) {
   return [person?.first_name, person?.last_name].filter(Boolean).join(" ").trim() || "Membre NEXUS";
@@ -530,6 +537,7 @@ export default function CommunityPage() {
   const [groups, setGroups] = useState<CommunityGroup[]>([]);
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
+  const [disciplines, setDisciplines] = useState<ScientificDiscipline[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState("");
   const [preferencesReady, setPreferencesReady] = useState(false);
   const [educationLevel, setEducationLevel] = useState<EducationLevel>("university");
@@ -611,6 +619,11 @@ export default function CommunityPage() {
     [memberships],
   );
   const selectedGroup = groups.find((group) => group.id === selectedGroupId) ?? null;
+  const getSubjectLabel = useCallback((subject: GroupSubject) => {
+    if (subject === "general") return t.general;
+    const discipline = disciplines.find((item) => item.slug === subject);
+    return discipline ? disciplineLabel(discipline, language) : subject;
+  }, [disciplines, language, t.general]);
   const groupAttachments = groupFiles;
   useEffect(() => { setActiveGroupTab("discussion"); }, [selectedGroupId]);
   useEffect(() => {
@@ -678,7 +691,7 @@ export default function CommunityPage() {
   }, [composerToast]);
   const mobileFilteredGroups = groups.filter((group) => {
     const query = mobileSearch.trim().toLocaleLowerCase();
-    const matchesSearch = !query || [group.name, group.description ?? "", t[group.subject]]
+    const matchesSearch = !query || [group.name, group.description ?? "", getSubjectLabel(group.subject)]
       .some((value) => value.toLocaleLowerCase().includes(query));
     const membership = membershipByGroup.get(group.id);
     const matchesFilter = mobileGroupFilter === "all"
@@ -694,40 +707,52 @@ export default function CommunityPage() {
   const loadCommunity = useCallback(async () => {
     if (!userId) return;
     setError("");
-    const [groupResult, membershipResult, preferenceResult, courseResult] = await Promise.all([
-      supabase.from("community_groups")
-        .select("id,name,description,visibility,subject,education_level,course_id,owner_id,created_at,deletion_state")
-        .order("created_at", { ascending: false }).limit(100),
-      supabase.from("community_members")
-        .select("group_id,user_id,role,status").eq("user_id", userId),
-      supabase.from("community_preferences")
-        .select("user_id,education_level,subjects").eq("user_id", userId).maybeSingle(),
-      supabase.from("courses")
-        .select("id,name,category,level").eq("published", true).is("archived_at", null).order("name")
-    ]);
-    if (groupResult.error) setError(groupResult.error.message);
-    if (membershipResult.error) setError(membershipResult.error.message);
-    setGroups((groupResult.data ?? []) as CommunityGroup[]);
-    setMemberships((membershipResult.data ?? []) as Membership[]);
-    setCourses((courseResult.data ?? []) as Course[]);
-    if (preferenceResult.data) {
-      setEducationLevel(preferenceResult.data.education_level as EducationLevel);
-      setSubjects((preferenceResult.data.subjects ?? []) as Subject[]);
-      setPreferencesReady(true);
-      setShowPreferences(false);
-    } else {
-      setPreferencesReady(false);
-      setShowPreferences(false);
+    try {
+      const [groupResult, membershipResult, preferenceResult, courseResult, disciplineResult] = await Promise.all([
+        supabase.from("community_groups")
+          .select("id,name,description,visibility,subject,education_level,course_id,owner_id,created_at,deletion_state")
+          .order("created_at", { ascending: false }).limit(100),
+        supabase.from("community_members")
+          .select("group_id,user_id,role,status").eq("user_id", userId),
+        supabase.from("community_preferences")
+          .select("user_id,education_level,subjects").eq("user_id", userId).maybeSingle(),
+        supabase.from("courses")
+          .select("id,name,category,level").eq("published", true).is("archived_at", null).order("name"),
+        supabase.from("scientific_disciplines")
+          .select("slug,name_fr,name_en,name_pt,name_es,sort_order")
+          .eq("kind", "discipline").eq("is_active", true).order("sort_order", { ascending: true })
+      ]);
+      if (groupResult.error) throw groupResult.error;
+      if (membershipResult.error) throw membershipResult.error;
+      if (preferenceResult.error) throw preferenceResult.error;
+      if (courseResult.error) throw courseResult.error;
+      if (disciplineResult.error) throw disciplineResult.error;
+      setGroups((groupResult.data ?? []) as CommunityGroup[]);
+      setMemberships((membershipResult.data ?? []) as Membership[]);
+      setCourses((courseResult.data ?? []) as Course[]);
+      setDisciplines((disciplineResult.data ?? []) as ScientificDiscipline[]);
+      if (preferenceResult.data) {
+        setEducationLevel(preferenceResult.data.education_level as EducationLevel);
+        setSubjects((preferenceResult.data.subjects ?? []) as Subject[]);
+        setPreferencesReady(true);
+        setShowPreferences(false);
+      } else {
+        setPreferencesReady(false);
+        setShowPreferences(false);
+      }
+      const visibleGroups = (groupResult.data ?? []) as CommunityGroup[];
+      const ownMemberships = (membershipResult.data ?? []) as Membership[];
+      setSelectedGroupId((current) => {
+        if (current && visibleGroups.some((group) => group.id === current)) return current;
+        const firstActive = ownMemberships.find((membership) => membership.status === "active");
+        return firstActive?.group_id ?? visibleGroups[0]?.id ?? "";
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setLoading(false);
     }
-    const visibleGroups = (groupResult.data ?? []) as CommunityGroup[];
-    const ownMemberships = (membershipResult.data ?? []) as Membership[];
-    setSelectedGroupId((current) => {
-      if (current && visibleGroups.some((group) => group.id === current)) return current;
-      const firstActive = ownMemberships.find((membership) => membership.status === "active");
-      return firstActive?.group_id ?? visibleGroups[0]?.id ?? "";
-    });
-    setLoading(false);
-  }, [userId]);
+  }, [userId, t.error]);
 
   const loadMessages = useCallback(async (groupId: string, merge = false) => {
     const requestSequence = ++messageLoadSequence.current;
@@ -1766,10 +1791,10 @@ export default function CommunityPage() {
             <fieldset className="community-subjects">
               <legend>{t.subjects} ({subjects.length}/2)</legend>
               <div className="community-subject-grid">
-                {subjectKeys.map((subject) => (
-                  <label key={subject} className={"community-subject-option" + (subjects.includes(subject) ? " selected" : "")}>
-                    <input type="checkbox" checked={subjects.includes(subject)} onChange={() => toggleSubject(subject)} />
-                    <span>{t[subject]}</span>
+                {disciplines.map((discipline) => (
+                  <label key={discipline.slug} className={"community-subject-option" + (subjects.includes(discipline.slug) ? " selected" : "")}>
+                    <input type="checkbox" checked={subjects.includes(discipline.slug)} onChange={() => toggleSubject(discipline.slug)} />
+                    <span>{disciplineLabel(discipline, language)}</span>
                   </label>
                 ))}
               </div>
@@ -1814,7 +1839,7 @@ export default function CommunityPage() {
                         <span className="community-group-icon">✦</span>
                         <span className="community-group-copy">
                           <strong>{group.name}</strong>
-                          <small>{t[group.subject]} · {group.visibility === "private" ? t.privateLabel : t.publicLabel}</small>
+                          <small>{getSubjectLabel(group.subject)} · {group.visibility === "private" ? t.privateLabel : t.publicLabel}</small>
                         </span>
                       </button>
                       {group.deletion_state === "deleting"
@@ -1848,7 +1873,7 @@ export default function CommunityPage() {
               <label>{t.subject}
                 <select value={groupSubject} onChange={(event) => setGroupSubject(event.target.value as GroupSubject)}>
                   <option value="general">{t.general}</option>
-                  {subjectKeys.map((subject) => <option key={subject} value={subject}>{t[subject]}</option>)}
+                  {disciplines.map((discipline) => <option key={discipline.slug} value={discipline.slug}>{disciplineLabel(discipline, language)}</option>)}
                 </select>
               </label>
               <label>{t.level}
@@ -1925,7 +1950,7 @@ export default function CommunityPage() {
                 <div>
                   <p className="community-eyebrow">{selectedGroup.visibility === "private" ? t.privateLabel : t.publicLabel}</p>
                   <h2>{selectedGroup.name}</h2>
-                  <p className="community-muted">{selectedGroup.description || t[selectedGroup.subject]}</p>
+                  <p className="community-muted">{selectedGroup.description || getSubjectLabel(selectedGroup.subject)}</p>
                   {selectedGroup.course_id && <span className="community-course-tag">{t.course}: {courses.find((course) => course.id === selectedGroup.course_id)?.name ?? selectedGroup.course_id.slice(0, 8)}</span>}
                 </div>
                 <div className="community-live-actions">
@@ -2178,9 +2203,9 @@ export default function CommunityPage() {
             {selectedGroup ? (
               <>
                 <h3>{selectedGroup.name}</h3>
-                <p className="community-muted">{selectedGroup.description || t[selectedGroup.subject]}</p>
+                <p className="community-muted">{selectedGroup.description || getSubjectLabel(selectedGroup.subject)}</p>
                 <dl className="community-info-meta">
-                  <div><dt>{t.subject}</dt><dd>{t[selectedGroup.subject]}</dd></div>
+                  <div><dt>{t.subject}</dt><dd>{getSubjectLabel(selectedGroup.subject)}</dd></div>
                   <div><dt>{t.visibility}</dt><dd>{selectedGroup.visibility === "private" ? t.privateLabel : t.publicLabel}</dd></div>
                   {selectedGroup.education_level && (
                     <div><dt>{t.level}</dt><dd>{t[selectedGroup.education_level]}</dd></div>
