@@ -1346,7 +1346,7 @@ export default function CommunityPage() {
                 </div>
                 <form className="community-message-form" onSubmit={(event) => void sendMessage(event)}>
                   <input value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} maxLength={4000} placeholder={t.messagePlaceholder} />
-                  <button className="community-button primary" type="submit" disabled={!messageDraft.trim() || sending}>{t.send}</button>
+                  <button className="community-button primary community-send-button" type="submit" disabled={!messageDraft.trim() || sending}>{t.send}</button>
                   <label className="community-attach-button" title={t.attach}>📎<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => setAttachmentFile(event.target.files?.[0] ?? null)} /></label>
                 </form>
                 <div className="community-attachment-actions">
