@@ -28,7 +28,7 @@ const copy = {
 
 
 function renderInlineMarkdown(value: string): ReactNode[] {
-  const tokenPattern = /(\x60[^\x60]+\x60|\*\*\*[^*]+?\*\*\*|\*\*[^*]+?\*\*|~~[^~]+?~~|\*[^*\n]+?\*|_[^_\n]+?_|\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\))/g;
+  const tokenPattern = /(\x60[^\x60]+\x60|\*\*\*[^*]+?\*\*\*|\*\*[^*]+?\*\*|~~[^~]+?~~|\*[^*\n]+?\*|_[^_\n]+?_|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
   return value.split(tokenPattern).filter(Boolean).map((part, index) => {
     if (part.startsWith("\x60") && part.endsWith("\x60")) {
       return <code key={index} className="moise-inline-code">{part.slice(1, -1)}</code>;
