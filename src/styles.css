@@ -3,6 +3,7 @@
   --brand: #0f5b63; --brand-ink: #ffffff; --accent: #c9792b; --soft: #e6f0ee;
   --ok-bg: #e4f3ea; --ok-ink: #14532d; --err-bg: #fbe9e7; --err-ink: #8a1f11;
   --serif: "Literata", Georgia, serif; --sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --nexus-header-height: calc(64px + env(safe-area-inset-top, 0px)); --nexus-visual-viewport-height: 100vh;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #0d1a20; --surface: #132630; --ink: #e8eef0; --muted: #98aab2; --line: #264451; --brand: #5ec2c8; --brand-ink: #062226; --accent: #e6a15a; --soft: #16343d; --ok-bg: #12382a; --ok-ink: #a6e3bf; --err-bg: #3d1b17; --err-ink: #ffb4a8; }
@@ -21,7 +22,7 @@ h1 em { color: var(--accent); font-style: italic; }
 .skip { position: absolute; left: -999px; top: 8px; background: var(--ink); color: var(--bg); padding: 8px 12px; border-radius: 8px; z-index: 10; }
 .skip:focus { left: 8px; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.site-header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.site-header { position: sticky; top: 0; z-index: 5; padding-top: env(safe-area-inset-top, 0px); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
 .header-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--brand); text-decoration: none; font: 600 1.2rem var(--serif); }
 .brand span { color: var(--ink); } .brand em { color: var(--accent); }
@@ -60,7 +61,7 @@ label { display: grid; gap: 6px; font-weight: 600; font-size: .95rem; }
 input { min-height: 46px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font: 400 1rem var(--sans); width: 100%; }
 .facts { display: grid; gap: 10px; margin: 20px 0; } .facts div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
 .facts dt { font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; } .facts dd { margin: 2px 0 0; font-weight: 600; word-break: break-word; }
-.site-footer { border-top: 1px solid var(--line); padding: 24px 0; color: var(--muted); font-size: .9rem; }
+.site-footer { border-top: 1px solid var(--line); padding: 24px 0 max(24px, env(safe-area-inset-bottom, 0px)); color: var(--muted); font-size: .9rem; }
 
 .admin-shell { width: min(1440px, 100%); margin: 0 auto; display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 72vh; }
 .admin-sidebar { display: flex; flex-direction: column; gap: 28px; padding: 28px 18px; border-right: 1px solid var(--line); background: var(--surface); }
@@ -252,6 +253,7 @@ textarea, select { padding: 10px 12px; border-radius: 12px; border: 1.5px solid 
 .public-menu-groups details>a{padding:8px 18px;font-weight:500;color:var(--muted)}
 .menu-theme{margin-top:16px;padding:10px 4px;border:0;background:transparent;color:var(--ink);font:600 .92rem var(--sans);cursor:pointer}
 @media(max-width:720px){
+ :root{--nexus-header-height:calc(68px + env(safe-area-inset-top, 0px))}
  .header-row{min-height:68px;flex-wrap:nowrap;padding-block:9px}
  .header-tools{gap:6px;margin-left:auto}
  .brand{font-size:1rem;gap:7px}

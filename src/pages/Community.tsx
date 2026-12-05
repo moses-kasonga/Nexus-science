@@ -614,6 +614,34 @@ export default function CommunityPage() {
   const imageAttachmentInputRef = useRef<HTMLInputElement | null>(null);
   const pdfAttachmentInputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    const viewport = window.visualViewport;
+
+    const updateVisualViewport = () => {
+      const height = viewport?.height ?? window.innerHeight;
+      if (!Number.isFinite(height) || height <= 0) return;
+      root.style.setProperty(
+        "--nexus-visual-viewport-height",
+        `${Math.round(height * 100) / 100}px`
+      );
+    };
+
+    updateVisualViewport();
+    viewport?.addEventListener("resize", updateVisualViewport);
+    viewport?.addEventListener("scroll", updateVisualViewport);
+    window.addEventListener("resize", updateVisualViewport);
+    window.addEventListener("orientationchange", updateVisualViewport);
+
+    return () => {
+      viewport?.removeEventListener("resize", updateVisualViewport);
+      viewport?.removeEventListener("scroll", updateVisualViewport);
+      window.removeEventListener("resize", updateVisualViewport);
+      window.removeEventListener("orientationchange", updateVisualViewport);
+      root.style.removeProperty("--nexus-visual-viewport-height");
+    };
+  }, []);
+
   const membershipByGroup = useMemo(
     () => new Map(memberships.map((membership) => [membership.group_id, membership])),
     [memberships],
@@ -1664,9 +1692,35 @@ export default function CommunityPage() {
   };
 
   const openAttachment = async (storagePath: string) => {
-    const { data, error: urlError } = await supabase.storage.from("community-attachments").createSignedUrl(storagePath, 60);
-    if (urlError || !data?.signedUrl) { setError(urlError?.message || t.error); return; }
-    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+    let attachmentWindow: Window | null = null;
+    let navigationStarted = false;
+    const popupBlockedMessage = language === "fr"
+      ? "Autorise l'ouverture d'un nouvel onglet pour consulter cette pièce jointe."
+      : language === "pt"
+        ? "Permite a abertura de um novo separador para consultar este anexo."
+        : language === "es"
+          ? "Permite abrir una nueva pestaña para consultar este archivo."
+          : "Allow a new tab to open this attachment.";
+
+    try {
+      // Open synchronously during the user's tap; Safari may block popups opened after an awaited request.
+      attachmentWindow = window.open("about:blank", "_blank");
+      if (!attachmentWindow) throw new Error(popupBlockedMessage);
+      attachmentWindow.opener = null;
+
+      const { data, error: urlError } = await supabase.storage
+        .from("community-attachments")
+        .createSignedUrl(storagePath, 60);
+      if (urlError) throw urlError;
+      if (!data?.signedUrl) throw new Error(t.error);
+
+      attachmentWindow.location.replace(data.signedUrl);
+      navigationStarted = true;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      if (!navigationStarted) attachmentWindow?.close();
+    }
   };
 
   const openLive = async (start: boolean) => {
