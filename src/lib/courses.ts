@@ -4,7 +4,7 @@ export type Language = "fr" | "en" | "pt" | "es";
 export type Schedule = { start_date: string; end_date: string; status: string };
 export type Course = { id: string; name: string; category: string; description: string | null; course_schedules: Schedule[] };
 export type LessonAsset = { id: string; asset_type: "image" | "video" | "pdf"; file_name: string; caption: string | null; signed_url: string };
-export type Lesson = { id: string; title: string; content: string | null; order_index: number; assets: LessonAsset[] };
+export type Lesson = { id: string; module_id: string | null; module: { id: string; title: string; order_index: number } | null; title: string; content: string | null; order_index: number; assets: LessonAsset[] };
 
 type TranslationRow = { entity_id: string; source_hash: string; source_language: Language; translated_content: Record<string, string | null> };
 
@@ -82,29 +82,57 @@ export async function fetchCourse(id: string, language: Language = "fr"): Promis
 
 /** Les règles RLS ne renvoient les leçons qu'aux inscrits, aux enseignants du cours et aux administrateurs. */
 export async function fetchLessons(courseId: string, language: Language = "fr"): Promise<Lesson[]> {
-  const { data, error } = await supabase.from("lessons").select("id, title, content, order_index").eq("course_id", courseId).eq("published", true).order("order_index", { ascending: true });
-  if (error) {
-    const detail = [error.code, error.message].filter(Boolean).join(" — ");
-    throw new Error(detail || "Les leçons n'ont pas pu être chargées.");
-  }
-  const lessons = (data ?? []) as Lesson[];
-  const ids = lessons.map((lesson) => lesson.id);
-  const assetsByLesson = new Map<string, LessonAsset[]>();
-  if (ids.length > 0) {
-    const { data: assets, error: assetsError } = await supabase.from("lesson_assets")
-      .select("id,lesson_id,asset_type,file_name,caption,object_path")
-      .in("lesson_id", ids).order("created_at");
-    if (assetsError) throw new Error(assetsError.message || "Les ressources pédagogiques n'ont pas pu être chargées.");
-    for (const asset of assets ?? []) {
-      const { data: signed, error: signedError } = await supabase.storage.from("lesson-assets").createSignedUrl(asset.object_path, 3600);
-      if (signedError) throw new Error("Une ressource de la leçon n'a pas pu être ouverte.");
-      const item: LessonAsset = { id: asset.id, asset_type: asset.asset_type, file_name: asset.file_name, caption: asset.caption, signed_url: signed.signedUrl };
-      assetsByLesson.set(asset.lesson_id, [...(assetsByLesson.get(asset.lesson_id) ?? []), item]);
+  try {
+    const { data, error } = await supabase.from("lessons")
+      .select("id, module_id, title, content, order_index")
+      .eq("course_id", courseId)
+      .eq("published", true)
+      .order("order_index", { ascending: true });
+    if (error) {
+      const detail = [error.code, error.message].filter(Boolean).join(" — ");
+      throw new Error(detail || "Les leçons n'ont pas pu être chargées.");
     }
+
+    const lessons = (data ?? []) as Array<Omit<Lesson, "module" | "assets">>;
+    const { data: moduleRows, error: moduleError } = await supabase.from("course_modules")
+      .select("id, title, order_index")
+      .eq("course_id", courseId)
+      .order("order_index", { ascending: true });
+    if (moduleError) throw new Error(moduleError.message || "Les modules du cours n'ont pas pu être chargés.");
+
+    const modulesById = new Map((moduleRows ?? []).map((module) => [module.id, module]));
+    const ids = lessons.map((lesson) => lesson.id);
+    const assetsByLesson = new Map<string, LessonAsset[]>();
+
+    if (ids.length > 0) {
+      const { data: assets, error: assetsError } = await supabase.from("lesson_assets")
+        .select("id,lesson_id,asset_type,file_name,caption,object_path")
+        .in("lesson_id", ids).order("created_at");
+      if (assetsError) throw new Error(assetsError.message || "Les ressources pédagogiques n'ont pas pu être chargées.");
+
+      for (const asset of assets ?? []) {
+        const { data: signed, error: signedError } = await supabase.storage.from("lesson-assets").createSignedUrl(asset.object_path, 3600);
+        if (signedError) throw new Error("Une ressource de la leçon n'a pas pu être ouverte.");
+        const item: LessonAsset = { id: asset.id, asset_type: asset.asset_type, file_name: asset.file_name, caption: asset.caption, signed_url: signed.signedUrl };
+        assetsByLesson.set(asset.lesson_id, [...(assetsByLesson.get(asset.lesson_id) ?? []), item]);
+      }
+    }
+
+    const cache = await getTranslations("lesson", ids, language);
+    const translated = await Promise.all(lessons.map(async (lesson) => {
+      const base: Lesson = {
+        ...lesson,
+        module: lesson.module_id ? modulesById.get(lesson.module_id) ?? null : null,
+        assets: assetsByLesson.get(lesson.id) ?? [],
+      };
+      return translatedLesson(base, cache);
+    }));
+    return translated;
+  } catch (cause) {
+    throw cause instanceof Error ? cause : new Error("Les leçons n'ont pas pu être chargées.");
+  } finally {
+    // No persistent client resource is held by this operation.
   }
-  const cache = await getTranslations("lesson", ids, language);
-  const translated = await Promise.all(lessons.map((lesson) => translatedLesson(lesson, cache)));
-  return translated.map((lesson) => ({ ...lesson, assets: assetsByLesson.get(lesson.id) ?? [] }));
 }
 
 const dateFormats: Record<Language, Intl.DateTimeFormat> = {
