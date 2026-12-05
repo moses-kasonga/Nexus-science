@@ -2369,13 +2369,3 @@
     font-variant-numeric: tabular-nums;
   }
 }
-
-
-/* iOS Safari zooms the page when a focused text control uses a font below 16px. */
-@supports (-webkit-touch-callout: none) {
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="submit"]):not([type="button"]),
-  textarea,
-  select {
-    font-size: 16px !important;
-  }
-}
