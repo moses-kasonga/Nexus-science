@@ -2369,3 +2369,11 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+
+@media (max-width: 767px) {
+  .community-page .community-details,
+  .community-page .community-sidebar.is-open {
+    padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  }
+}
