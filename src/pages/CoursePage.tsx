@@ -4,6 +4,7 @@ import { fetchCourse, fetchLessons, formatRange, sessionState, sessionStateLabel
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import CourseAssessments from "../components/CourseAssessments";
+import MarkdownContent from "../components/MarkdownContent";
 
 function LessonBody({ lesson, noContent }: { lesson: Lesson; noContent: string }) {
   const parts = (lesson.content ?? "").split(/(!\[[^\]]*\]\(lesson-asset:[^)]+\))/g);
@@ -14,7 +15,7 @@ function LessonBody({ lesson, noContent }: { lesson: Lesson; noContent: string }
         const asset = lesson.assets?.find((item) => item.id === match[2] && item.asset_type === "image");
         return asset ? <figure key={index} className="lesson-illustration"><img src={asset.signed_url} alt={match[1] || asset.caption || "Illustration pédagogique"} loading="lazy" /><figcaption>{match[1] || asset.caption}</figcaption></figure> : null;
       }
-      return part.split(/\n{2,}/).filter((paragraph) => paragraph.trim()).map((paragraph, paragraphIndex) => <p key={index + "-" + paragraphIndex}>{paragraph}</p>);
+      return part.trim() ? <MarkdownContent key={index} content={part} /> : null;
     })}
     {(lesson.assets ?? []).filter((asset) => asset.asset_type === "video").map((asset) => <figure className="lesson-media" key={asset.id}><video controls preload="metadata" playsInline src={asset.signed_url}>{noContent}</video><figcaption>{asset.file_name}</figcaption></figure>)}
     {(lesson.assets ?? []).filter((asset) => asset.asset_type === "pdf").map((asset) => <p className="lesson-document" key={asset.id}><a href={asset.signed_url} target="_blank" rel="noreferrer">📄 {asset.file_name} — Consulter / télécharger</a></p>)}
@@ -39,6 +40,21 @@ export default function CoursePage({ language }: { language: Language }) {
   const [course, setCourse] = useState<Course | null | undefined>(undefined);
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
   const [lessonsError, setLessonsError] = useState("");
+  const lessonGroups = (() => {
+    const groups = new Map<string, { id: string; title: string | null; order: number; lessons: Lesson[] }>();
+    for (const lesson of lessons ?? []) {
+      const id = lesson.module?.id ?? "unassigned";
+      const current = groups.get(id);
+      if (current) current.lessons.push(lesson);
+      else groups.set(id, {
+        id,
+        title: lesson.module?.title ?? null,
+        order: lesson.module?.order_index ?? Number.MAX_SAFE_INTEGER,
+        lessons: [lesson],
+      });
+    }
+    return [...groups.values()].sort((a, b) => a.order - b.order);
+  })();
 
   useEffect(() => {
     let active = true;
@@ -118,16 +134,23 @@ export default function CoursePage({ language }: { language: Language }) {
       {session && lessonsError && <p className="notice error" role="alert">{labels.loadError} {lessonsError}</p>}
       {session && !lessonsError && lessons !== null && lessons.length === 0 && <p className="notice">{labels.noLessons}</p>}
       {lessons && lessons.length > 0 && (
-        <ol className="lessons">
-          {lessons.map((lesson) => (
-            <li key={lesson.id}>
-              <details>
-                <summary>{lesson.title}</summary>
-                <div className="lesson-body">{lesson.content || lesson.assets?.length ? <LessonBody lesson={lesson} noContent={labels.noContent} /> : <p className="muted">{labels.noContent}</p>}</div>
-              </details>
-            </li>
+        <div className="course-module-list">
+          {lessonGroups.map((group) => (
+            <section className="course-module" key={group.id}>
+              {group.title && <h3 className="course-module-title">{group.title}</h3>}
+              <ol className="lessons">
+                {group.lessons.map((lesson) => (
+                  <li key={lesson.id}>
+                    <details>
+                      <summary>{lesson.title}</summary>
+                      <div className="lesson-body">{lesson.content || lesson.assets?.length ? <LessonBody lesson={lesson} noContent={labels.noContent} /> : <p className="muted">{labels.noContent}</p>}</div>
+                    </details>
+                  </li>
+                ))}
+              </ol>
+            </section>
           ))}
-        </ol>
+        </div>
       )}
 
       {session && enrolled === true && <CourseAssessments courseId={id} language={language} />}
