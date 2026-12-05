@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLanguage } from "../lib/i18n";
 import MoiseCourseDraftPreview from "./MoiseCourseDraftPreview";
+import MarkdownContent from "./MarkdownContent";
 import { saveMoiseCourseDraft, type MoiseCourseDraft } from "../lib/moiseCourseDrafts";
 import type { ScientificLanguage } from "../lib/scientificTaxonomy";
 import "./moise-assistant.css";
@@ -204,7 +205,7 @@ export default function MoiseAssistant({ role, accessToken }: { role: Role; acce
         {messages.map((message) => <article className={"moise-message " + message.role} key={message.id}>
           <span>{message.role === "user" ? "Vous" : "MOÏSE"}</span>
           {message.attachment && <small className="moise-message-attachment">📎 {message.attachment.name}</small>}
-          <p>{message.content || (sending && message.role === "assistant" ? t.sending : "")}</p>
+          {message.role === "assistant" ? <MarkdownContent content={message.content || (sending ? t.sending : "")} /> : <p>{message.content}</p>}
           {role === "admin" && message.role === "assistant" && !sending && message.content.trim().length >= 80 && (
             <button type="button" className="moise-course-generate" disabled={courseDraftBusy} onClick={() => void prepareCourseDraft(message)}>
               {courseDraftBusy ? t.preparingCourse : "✦ " + t.draftCourse}
