@@ -50,7 +50,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
   const retourQuery = back ? "?retour=" + encodeURIComponent(back) : "";
   const isRegister = mode === "register";
   const isReset = mode === "reset";
-  const [recoveryMode, setRecoveryMode] = useState(() => window.location.hash.includes("type=recovery"));
+  const [recoveryMode, setRecoveryMode] = useState(() => window.location.hash.includes("type=recovery") || searchParams.get("type") === "recovery");
   const [recoveryOtpSent, setRecoveryOtpSent] = useState(false);
   const turnstileSiteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() ?? "";
   const captchaFlowEnabled = Boolean(turnstileSiteKey) && (!isReset || !recoveryMode);
@@ -142,7 +142,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
       }
       if (isReset) {
         const { error: failure } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: window.location.origin + "/mot-de-passe-oublie",
+          redirectTo: window.location.origin + "/mot-de-passe-oublie?type=recovery",
           ...(captchaToken ? { captchaToken } : {}),
         });
         if (failure) {
