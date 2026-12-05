@@ -380,7 +380,7 @@ h1, h2, h3 { font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-seri
 .header-search-control button{width:48px;min-height:46px;border:0;border-radius:12px;background:var(--brand);color:var(--brand-ink);font-size:1.6rem;cursor:pointer}
 .header-search-panel small{color:var(--muted);font-size:.78rem}
 .public-menu-backdrop{position:fixed;inset:0;z-index:28;border:0;background:rgba(10,20,35,.48);backdrop-filter:blur(2px);cursor:pointer}
-.public-menu{position:fixed;z-index:29;inset:0 auto 0 0;width:min(520px,92vw);max-height:100dvh;height:100dvh;overflow-y:auto;overscroll-behavior:contain;padding:24px clamp(18px,4vw,30px) 20px;background:var(--surface);color:var(--ink);border:0;border-right:1px solid var(--line);border-radius:0 20px 20px 0;box-shadow:18px 0 60px rgba(8,20,40,.18);animation:public-menu-in .22s ease-out}
+.public-menu{position:fixed;z-index:29;inset:0 auto 0 0;width:min(520px,92vw);max-height:100dvh;height:100dvh;overflow-y:auto;overscroll-behavior:contain;padding:max(24px,env(safe-area-inset-top,0px)) clamp(18px,4vw,30px) max(20px,env(safe-area-inset-bottom,0px));background:var(--surface);color:var(--ink);border:0;border-right:1px solid var(--line);border-radius:0 20px 20px 0;box-shadow:18px 0 60px rgba(8,20,40,.18);animation:public-menu-in .22s ease-out}
 @keyframes public-menu-in{from{transform:translateX(-18px);opacity:.7}to{transform:translateX(0);opacity:1}}
 .public-menu-top{position:sticky;top:-24px;z-index:2;min-height:72px;margin:-24px 0 14px;padding:18px 0 14px;background:var(--surface);display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid var(--line)}
 .public-menu-top strong{font-size:1.12rem;font-weight:800}
@@ -410,8 +410,8 @@ html[data-theme="dark"] .public-menu-backdrop{background:rgba(0,0,0,.62)}
  .language-picker select{max-width:40px}
  .menu-toggle{width:42px;min-width:42px;min-height:42px;padding:6px}
  .menu-toggle>span:last-child{display:none}
- .public-menu{width:min(520px,91vw);padding:22px 18px 18px;border-radius:0 18px 18px 0}
- .public-menu-top{top:-22px;margin-top:-22px}
+ .public-menu{width:min(520px,91vw);padding:max(22px,env(safe-area-inset-top,0px)) 18px max(18px,env(safe-area-inset-bottom,0px));border-radius:0 18px 18px 0}
+ .public-menu-top{top:0;margin:0 0 14px}
  .public-menu nav a{min-height:54px}
  .header-search-panel{padding:0 0 14px}
 }
