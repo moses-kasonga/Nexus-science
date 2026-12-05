@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { supabase, supabaseConfigured } from "./lib/supabase";
 import Home from "./pages/Home";
@@ -133,7 +133,15 @@ function Header({ language, setLanguage, dark, toggleTheme, search, setSearch }:
 }
 export default function App() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { session, profile } = useAuth();
+  useEffect(() => {
+    const recoveryHash = new URLSearchParams(location.hash.replace(/^#/, "")).get("type") === "recovery";
+    const recoveryQuery = new URLSearchParams(location.search).get("type") === "recovery";
+    if ((recoveryHash || recoveryQuery) && location.pathname !== "/mot-de-passe-oublie") {
+      navigate({ pathname: "/mot-de-passe-oublie", search: location.search, hash: location.hash }, { replace: true });
+    }
+  }, [location.hash, location.pathname, location.search, navigate]);
   const studentArea = location.pathname.startsWith("/espace-etudiant");
   const [language, setLanguage] = useState<Language>(() => { const saved = window.localStorage.getItem("nexus-language"); return saved === "en" || saved === "pt" || saved === "es" ? saved : "fr"; });
   setActiveLanguage(language); // lu par les messages d'erreur hors composants
