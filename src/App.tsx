@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { supabase, supabaseConfigured } from "./lib/supabase";
@@ -32,6 +32,44 @@ const MoiseAssistantPage = lazy(() => import("./pages/MoiseAssistantPage"));
 const CommunityPage = lazy(() => import("./pages/Community"));
 
 type Language = "fr" | "en" | "pt" | "es";
+
+class RouteLoadBoundary extends Component<
+  { language: Language; children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error("[NEXUS route-load]", error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      const messages = {
+        fr: { title: "Cette page n’a pas pu être chargée.", body: "La connexion a peut-être été interrompue. Vérifie le réseau puis réessaie.", retry: "Réessayer" },
+        en: { title: "This page could not be loaded.", body: "The connection may have been interrupted. Check the network and try again.", retry: "Try again" },
+        pt: { title: "Não foi possível carregar esta página.", body: "A ligação pode ter sido interrompida. Verifica a rede e tenta novamente.", retry: "Tentar novamente" },
+        es: { title: "No se pudo cargar esta página.", body: "Es posible que se haya interrumpido la conexión. Comprueba la red e inténtalo de nuevo.", retry: "Reintentar" }
+      }[this.props.language];
+
+      return (
+        <section className="wrap page" role="alert">
+          <h1>{messages.title}</h1>
+          <p className="muted">{messages.body}</p>
+          <button className="btn" type="button" onClick={() => window.location.reload()}>
+            {messages.retry}
+          </button>
+        </section>
+      );
+    }
+
+    return this.props.children;
+  }
+}
 
 function Header({ language, setLanguage, dark, toggleTheme, search, setSearch }: {
   language: Language; setLanguage: (value: Language) => void;
@@ -157,6 +195,7 @@ export default function App() {
       {!studentArea && <><a href="#contenu" className="skip">{pagesText[language].skip}</a><Header language={language} setLanguage={changeLanguage} dark={dark} toggleTheme={() => setDark(value => !value)} search={search} setSearch={setSearch} /></>}
       <main id="contenu">
         {!supabaseConfigured && <div className="wrap"><p className="notice error" role="alert">{pagesText[language].notConfigured}</p></div>}
+        <RouteLoadBoundary language={language}>
         <Suspense fallback={
           <section className="wrap page">
             <p className="muted" role="status" aria-live="polite">
@@ -196,6 +235,7 @@ export default function App() {
           <Route path="*" element={<section className="wrap page"><h1>{pagesText[language].notFound}</h1><p><Link to="/">{pagesText[language].backToHome}</Link></p></section>} />
         </Routes>
         </Suspense>
+        </RouteLoadBoundary>
       </main>
       {!studentArea && location.pathname !== "/community" && !location.pathname.startsWith("/community/") && <footer className="site-footer"><div className="wrap footer-brand"><strong>🧬 NEXUS SCIENCE</strong><span>{pagesText[language].footer1}</span><span>{pagesText[language].footer2}</span></div></footer>}
       </LanguageSetterContext.Provider>
