@@ -1,36 +1,94 @@
-import { useEffect, useState } from "react";
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./lib/auth";
 import { supabase, supabaseConfigured } from "./lib/supabase";
 import Home from "./pages/Home";
-import CoursePage from "./pages/CoursePage";
-import AuthPage from "./pages/AuthPage";
-import Account from "./pages/Account";
-import CandidateApplicationPage from "./pages/CandidateApplication";
-import StudentDashboard from "./pages/StudentDashboard";
-import TeacherInvitation from "./pages/TeacherInvitation";
+const CoursePage = lazy(() => import("./pages/CoursePage"));
+const AuthPage = lazy(() => import("./pages/AuthPage"));
+const Account = lazy(() => import("./pages/Account"));
+const CandidateApplicationPage = lazy(() => import("./pages/CandidateApplication"));
+const StudentDashboard = lazy(() => import("./pages/StudentDashboard"));
+const TeacherInvitation = lazy(() => import("./pages/TeacherInvitation"));
 import { LanguageContext, LanguageSetterContext, setActiveLanguage } from "./lib/i18n";
 import { pagesText } from "./lib/translations";
-import TeacherDashboard from "./pages/teacher/TeacherDashboard";
-import TeacherCourse from "./pages/teacher/TeacherCourse";
-import AdminGuard from "./components/admin/AdminGuard";
-import AdminLayout from "./components/admin/AdminLayout";
-import AdminDashboard from "./pages/admin/AdminDashboard";
-import AdminApplications from "./pages/admin/AdminApplications";
-import AdminTeachers from "./pages/admin/AdminTeachers";
-import AdminAssessments from "./pages/admin/AdminAssessments";
-import AdminUsers from "./pages/admin/AdminUsers";
-import AdminCalendar from "./pages/admin/AdminCalendar";
-import AdminHomepage from "./pages/admin/AdminHomepage";
-import AdminFeedback from "./pages/admin/AdminFeedback";
-import AdminRetention from "./pages/admin/AdminRetention";
-import AdminInstitutionSettings from "./pages/admin/AdminInstitutionSettings";
-import AdminAcademicHistory from "./pages/admin/AdminAcademicHistory";
-import { CoursesRoute, StudentsRoute } from "./pages/admin/routes";
-import MoiseAssistantPage from "./pages/MoiseAssistantPage";
-import CommunityPage from "./pages/Community";
+const TeacherDashboard = lazy(() => import("./pages/teacher/TeacherDashboard"));
+const TeacherCourse = lazy(() => import("./pages/teacher/TeacherCourse"));
+const AdminGuard = lazy(() => import("./components/admin/AdminGuard"));
+const AdminLayout = lazy(() => import("./components/admin/AdminLayout"));
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const AdminApplications = lazy(() => import("./pages/admin/AdminApplications"));
+const AdminTeachers = lazy(() => import("./pages/admin/AdminTeachers"));
+const AdminAssessments = lazy(() => import("./pages/admin/AdminAssessments"));
+const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
+const AdminCalendar = lazy(() => import("./pages/admin/AdminCalendar"));
+const AdminHomepage = lazy(() => import("./pages/admin/AdminHomepage"));
+const AdminFeedback = lazy(() => import("./pages/admin/AdminFeedback"));
+const AdminRetention = lazy(() => import("./pages/admin/AdminRetention"));
+const AdminInstitutionSettings = lazy(() => import("./pages/admin/AdminInstitutionSettings"));
+const AdminAcademicHistory = lazy(() => import("./pages/admin/AdminAcademicHistory"));
+const CoursesRoute = lazy(() => import("./pages/admin/routes").then((module) => ({ default: module.CoursesRoute })));
+const StudentsRoute = lazy(() => import("./pages/admin/routes").then((module) => ({ default: module.StudentsRoute })));
+const MoiseAssistantPage = lazy(() => import("./pages/MoiseAssistantPage"));
+const CommunityPage = lazy(() => import("./pages/Community"));
 
 type Language = "fr" | "en" | "pt" | "es";
+
+function readStoredLanguage(): Language {
+  try {
+    const saved = window.localStorage.getItem("nexus-language");
+    return saved === "en" || saved === "pt" || saved === "es" ? saved : "fr";
+  } catch (cause) {
+    console.warn("[NEXUS language:storage-read]", cause);
+    return "fr";
+  }
+}
+
+function persistLanguage(value: Language): void {
+  try {
+    window.localStorage.setItem("nexus-language", value);
+  } catch (cause) {
+    // Keep the in-memory language change usable when browser storage is restricted.
+    console.warn("[NEXUS language:storage-write]", cause);
+  }
+}
+
+class RouteLoadBoundary extends Component<
+  { language: Language; children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error("[NEXUS route-load]", error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      const messages = {
+        fr: { title: "Cette page n’a pas pu être chargée.", body: "La connexion a peut-être été interrompue. Vérifie le réseau puis réessaie.", retry: "Réessayer" },
+        en: { title: "This page could not be loaded.", body: "The connection may have been interrupted. Check the network and try again.", retry: "Try again" },
+        pt: { title: "Não foi possível carregar esta página.", body: "A ligação pode ter sido interrompida. Verifica a rede e tenta novamente.", retry: "Tentar novamente" },
+        es: { title: "No se pudo cargar esta página.", body: "Es posible que se haya interrumpido la conexión. Comprueba la red e inténtalo de nuevo.", retry: "Reintentar" }
+      }[this.props.language];
+
+      return (
+        <section className="wrap page" role="alert">
+          <h1>{messages.title}</h1>
+          <p className="muted">{messages.body}</p>
+          <button className="btn" type="button" onClick={() => window.location.reload()}>
+            {messages.retry}
+          </button>
+        </section>
+      );
+    }
+
+    return this.props.children;
+  }
+}
 
 function Header({ language, setLanguage, dark, toggleTheme, search, setSearch }: {
   language: Language; setLanguage: (value: Language) => void;
@@ -143,10 +201,10 @@ export default function App() {
     }
   }, [location.hash, location.pathname, location.search, navigate]);
   const studentArea = location.pathname.startsWith("/espace-etudiant");
-  const [language, setLanguage] = useState<Language>(() => { const saved = window.localStorage.getItem("nexus-language"); return saved === "en" || saved === "pt" || saved === "es" ? saved : "fr"; });
+  const [language, setLanguage] = useState<Language>(readStoredLanguage);
   setActiveLanguage(language); // lu par les messages d'erreur hors composants
-  const changeLanguage = (value: Language) => { window.localStorage.setItem("nexus-language", value); setLanguage(value); if (session) void supabase.from("profiles").update({ preferred_language: value }).eq("id", session.user.id); };
-  useEffect(() => { const preferred = profile?.preferred_language; if (preferred === "fr" || preferred === "en" || preferred === "pt" || preferred === "es") { setLanguage(preferred); window.localStorage.setItem("nexus-language", preferred); } }, [profile?.preferred_language]);
+  const changeLanguage = (value: Language) => { persistLanguage(value); setLanguage(value); if (session) void supabase.from("profiles").update({ preferred_language: value }).eq("id", session.user.id); };
+  useEffect(() => { const preferred = profile?.preferred_language; if (preferred === "fr" || preferred === "en" || preferred === "pt" || preferred === "es") { setLanguage(preferred); persistLanguage(preferred); } }, [profile?.preferred_language]);
   const [dark, setDark] = useState(() => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
   const [search, setSearch] = useState("");
   useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
@@ -156,6 +214,14 @@ export default function App() {
       {!studentArea && <><a href="#contenu" className="skip">{pagesText[language].skip}</a><Header language={language} setLanguage={changeLanguage} dark={dark} toggleTheme={() => setDark(value => !value)} search={search} setSearch={setSearch} /></>}
       <main id="contenu">
         {!supabaseConfigured && <div className="wrap"><p className="notice error" role="alert">{pagesText[language].notConfigured}</p></div>}
+        <RouteLoadBoundary language={language}>
+        <Suspense fallback={
+          <section className="wrap page">
+            <p className="muted" role="status" aria-live="polite">
+              {language === "fr" ? "Chargement…" : language === "pt" ? "A carregar…" : language === "es" ? "Cargando…" : "Loading…"}
+            </p>
+          </section>
+        }>
         <Routes>
           <Route path="/" element={<Home language={language} search={search} />} />
           <Route path="/cours/:id" element={<CoursePage language={language} />} />
@@ -187,6 +253,8 @@ export default function App() {
           </Route>
           <Route path="*" element={<section className="wrap page"><h1>{pagesText[language].notFound}</h1><p><Link to="/">{pagesText[language].backToHome}</Link></p></section>} />
         </Routes>
+        </Suspense>
+        </RouteLoadBoundary>
       </main>
       {!studentArea && location.pathname !== "/community" && !location.pathname.startsWith("/community/") && <footer className="site-footer"><div className="wrap footer-brand"><strong>🧬 NEXUS SCIENCE</strong><span>{pagesText[language].footer1}</span><span>{pagesText[language].footer2}</span></div></footer>}
       </LanguageSetterContext.Provider>
