@@ -33,6 +33,25 @@ const CommunityPage = lazy(() => import("./pages/Community"));
 
 type Language = "fr" | "en" | "pt" | "es";
 
+function readStoredLanguage(): Language {
+  try {
+    const saved = window.localStorage.getItem("nexus-language");
+    return saved === "en" || saved === "pt" || saved === "es" ? saved : "fr";
+  } catch (cause) {
+    console.warn("[NEXUS language:storage-read]", cause);
+    return "fr";
+  }
+}
+
+function persistLanguage(value: Language): void {
+  try {
+    window.localStorage.setItem("nexus-language", value);
+  } catch (cause) {
+    // Keep the in-memory language change usable when browser storage is restricted.
+    console.warn("[NEXUS language:storage-write]", cause);
+  }
+}
+
 class RouteLoadBoundary extends Component<
   { language: Language; children: ReactNode },
   { hasError: boolean }
@@ -182,10 +201,10 @@ export default function App() {
     }
   }, [location.hash, location.pathname, location.search, navigate]);
   const studentArea = location.pathname.startsWith("/espace-etudiant");
-  const [language, setLanguage] = useState<Language>(() => { const saved = window.localStorage.getItem("nexus-language"); return saved === "en" || saved === "pt" || saved === "es" ? saved : "fr"; });
+  const [language, setLanguage] = useState<Language>(readStoredLanguage);
   setActiveLanguage(language); // lu par les messages d'erreur hors composants
-  const changeLanguage = (value: Language) => { window.localStorage.setItem("nexus-language", value); setLanguage(value); if (session) void supabase.from("profiles").update({ preferred_language: value }).eq("id", session.user.id); };
-  useEffect(() => { const preferred = profile?.preferred_language; if (preferred === "fr" || preferred === "en" || preferred === "pt" || preferred === "es") { setLanguage(preferred); window.localStorage.setItem("nexus-language", preferred); } }, [profile?.preferred_language]);
+  const changeLanguage = (value: Language) => { persistLanguage(value); setLanguage(value); if (session) void supabase.from("profiles").update({ preferred_language: value }).eq("id", session.user.id); };
+  useEffect(() => { const preferred = profile?.preferred_language; if (preferred === "fr" || preferred === "en" || preferred === "pt" || preferred === "es") { setLanguage(preferred); persistLanguage(preferred); } }, [profile?.preferred_language]);
   const [dark, setDark] = useState(() => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false);
   const [search, setSearch] = useState("");
   useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
