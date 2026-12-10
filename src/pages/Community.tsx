@@ -87,7 +87,9 @@ async function uploadCommunityFileResumable(
   const accessToken = sessionData.session?.access_token;
   if (!accessToken) throw new Error("Session utilisateur expirée. Reconnecte-toi.");
 
-  const projectUrl = new URL(supabase.supabaseUrl);
+  const configuredSupabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  if (!configuredSupabaseUrl) throw new Error("Configuration Supabase absente.");
+  const projectUrl = new URL(configuredSupabaseUrl);
   if (!projectUrl.hostname.endsWith(".supabase.co")) {
     throw new Error("Domaine Supabase Storage direct indisponible pour ce projet.");
   }
