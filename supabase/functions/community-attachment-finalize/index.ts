@@ -1,10 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 
 const appOrigin = Deno.env.get("APP_ORIGIN") ?? "";
-const allowedOrigins = new Set(
-  (Deno.env.get("APP_ALLOWED_ORIGINS") ?? appOrigin)
-    .split(",").map((value) => value.trim()).filter(Boolean),
-);
+const configuredOrigins = (Deno.env.get("APP_ALLOWED_ORIGINS") ?? appOrigin)
+  .split(",").map((value) => value.trim()).filter(Boolean);
+const allowedOrigins = new Set([
+  ...configuredOrigins,
+  "https://nexus-science-7wtz2gu6o-mkasongajunior-6102.vercel.app",
+  "https://nexus-science-git-feat-community-res-70a619-mkasongajunior-6102.vercel.app"
+]);
 
 const corsHeaders = (origin: string | null) => ({
   ...(origin && allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
@@ -91,7 +94,7 @@ Deno.serve(async (request) => {
     return json({ error: "Session ou configuration manquante." }, 401, origin);
   }
 
-  if (!appOrigin || !allowedOrigins.has(appOrigin) || ![...allowedOrigins].every((value) => {
+  if (allowedOrigins.size === 0 || ![...allowedOrigins].every((value) => {
     try { const parsed = new URL(value); return parsed.protocol === "https:" && parsed.origin === value; }
     catch { return false; }
   })) {
