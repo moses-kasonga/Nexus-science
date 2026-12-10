@@ -55,62 +55,42 @@ function isCommunityPdfMime(mimeType?: string | null) {
 const COMMUNITY_SIGNED_URL_TTL_SECONDS = 60 * 60;
 const COMMUNITY_SIGNED_URL_CACHE_MARGIN_MS = 60 * 1000;
 const COMMUNITY_SIGNED_URL_CACHE = new Map<string, { url: string; expiresAt: number }>();
-const COMMUNITY_SIGNED_URL_PENDING = new Map<string, Array<{
-  resolve: (url: string) => void;
-  reject: (error: Error) => void;
-}>>();
-let communitySignedUrlFlushScheduled = false;
 
-function getCommunitySignedUrl(storagePath: string): Promise<string> {
+async function getCommunitySignedUrl(storagePath: string): Promise<string> {
   const cached = COMMUNITY_SIGNED_URL_CACHE.get(storagePath);
   if (cached && cached.expiresAt > Date.now() + COMMUNITY_SIGNED_URL_CACHE_MARGIN_MS) {
-    return Promise.resolve(cached.url);
+    return cached.url;
   }
 
-  return new Promise((resolve, reject) => {
-    const waiters = COMMUNITY_SIGNED_URL_PENDING.get(storagePath) ?? [];
-    waiters.push({ resolve, reject });
-    COMMUNITY_SIGNED_URL_PENDING.set(storagePath, waiters);
+  let lastError: Error | null = null;
+  const retryDelays = [0, 700, 1800];
 
-    if (communitySignedUrlFlushScheduled) return;
-    communitySignedUrlFlushScheduled = true;
-    void Promise.resolve().then(async () => {
-      communitySignedUrlFlushScheduled = false;
-      const batch = Array.from(COMMUNITY_SIGNED_URL_PENDING.entries());
-      COMMUNITY_SIGNED_URL_PENDING.clear();
-      if (!batch.length) return;
+  for (const delay of retryDelays) {
+    if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
+    try {
+      const { data, error } = await supabase.storage
+        .from("community-attachments")
+        .createSignedUrl(storagePath, COMMUNITY_SIGNED_URL_TTL_SECONDS);
 
-      const paths = batch.map(([path]) => path);
-      try {
-        const { data, error } = await supabase.storage
-          .from("community-attachments")
-          .createSignedUrls(paths, COMMUNITY_SIGNED_URL_TTL_SECONDS);
-        if (error) throw error;
+      if (error) throw error;
+      if (!data?.signedUrl) throw new Error("Signed attachment URL unavailable");
 
-        const results = new Map((data ?? []).map((item) => [
-          item.path ?? "",
-          item.error ? null : item.signedUrl
-        ]));
+      COMMUNITY_SIGNED_URL_CACHE.set(storagePath, {
+        url: data.signedUrl,
+        expiresAt: Date.now() + COMMUNITY_SIGNED_URL_TTL_SECONDS * 1000
+      });
+      return data.signedUrl;
+    } catch (cause) {
+      lastError = cause instanceof Error ? cause : new Error("Unable to load attachment");
+      const statusCode = "statusCode" in (cause as object)
+        ? String((cause as { statusCode?: unknown }).statusCode ?? "")
+        : "";
+      const transient = statusCode.startsWith("5") || /522|502|503|504|timeout|gateway/i.test(lastError.message);
+      if (!transient) break;
+    }
+  }
 
-        for (const [path, pending] of batch) {
-          const url = results.get(path);
-          if (typeof url === "string" && url.length > 0) {
-            COMMUNITY_SIGNED_URL_CACHE.set(path, {
-              url,
-              expiresAt: Date.now() + COMMUNITY_SIGNED_URL_TTL_SECONDS * 1000
-            });
-            pending.forEach((waiter) => waiter.resolve(url));
-          } else {
-            const failure = new Error("Signed attachment URL unavailable");
-            pending.forEach((waiter) => waiter.reject(failure));
-          }
-        }
-      } catch (cause) {
-        const failure = cause instanceof Error ? cause : new Error("Unable to load attachments");
-        batch.forEach(([, pending]) => pending.forEach((waiter) => waiter.reject(failure)));
-      }
-    });
-  });
+  throw lastError ?? new Error("Unable to load attachment");
 }
 
 function formatAttachmentSize(bytes: number) {
@@ -639,33 +619,8 @@ function CommunityAttachmentPreview({
   openLabel: string;
   onOpen: () => void;
 }) {
-  const [previewUrl, setPreviewUrl] = useState("");
-  const [previewLoading, setPreviewLoading] = useState(isCommunityImageMime(attachment.mime_type));
   const isImage = isCommunityImageMime(attachment.mime_type);
   const isPdf = isCommunityPdfMime(attachment.mime_type);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!isImage) {
-      setPreviewUrl("");
-      setPreviewLoading(false);
-      return () => { cancelled = true; };
-    }
-
-    const loadPreview = async () => {
-      try {
-        const url = await getCommunitySignedUrl(attachment.storage_path);
-        if (!cancelled) setPreviewUrl(url);
-      } catch {
-        if (!cancelled) setPreviewUrl("");
-      } finally {
-        if (!cancelled) setPreviewLoading(false);
-      }
-    };
-
-    void loadPreview();
-    return () => { cancelled = true; };
-  }, [attachment.storage_path, isImage]);
 
   const typeLabel = isImage ? imageLabel : isPdf ? pdfLabel : fileLabel;
 
@@ -678,13 +633,7 @@ function CommunityAttachmentPreview({
     >
       {isImage ? (
         <span className="community-attachment-image-wrap">
-          {previewUrl ? (
-            <img src={previewUrl} alt={attachment.original_filename} loading="lazy" />
-          ) : (
-            <span className="community-attachment-image-placeholder">
-              {previewLoading ? "…" : "IMG"}
-            </span>
-          )}
+          <span className="community-attachment-image-placeholder">IMG</span>
         </span>
       ) : (
         <span className={`community-attachment-file-icon ${isPdf ? "is-pdf" : ""}`}>
@@ -1908,13 +1857,26 @@ export default function CommunityPage() {
   };
 
   const openAttachment = async (storagePath: string) => {
+    // Open the tab synchronously inside the user's click to avoid mobile popup blocking.
+    const target = window.open("about:blank", "_blank");
+    if (!target) {
+      setError(language === "fr"
+        ? "Autorise les fenêtres contextuelles pour ouvrir cette pièce jointe."
+        : "Allow pop-ups to open this attachment.");
+      return;
+    }
+
+    target.opener = null;
+    target.document.title = language === "fr" ? "Ouverture du fichier…" : "Opening file…";
+    setError("");
     try {
       const signedUrl = await getCommunitySignedUrl(storagePath);
-      window.open(signedUrl, "_blank", "noopener,noreferrer");
+      target.location.replace(signedUrl);
     } catch (cause) {
+      target.close();
       setError(cause instanceof Error ? cause.message : t.error);
     } finally {
-      // Signed URLs are short-lived and are not retained in component state.
+      // The private bucket remains protected; only this file receives a temporary signed URL.
     }
   };
 
