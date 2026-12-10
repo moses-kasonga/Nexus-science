@@ -114,9 +114,9 @@ async function uploadCommunityFileResumable(
           "Upload-Metadata": [
             `bucketName ${encodeTusMetadata("community-attachments")}`,
             `objectName ${encodeTusMetadata(storagePath)}`,
-            `contentType ${encodeTusMetadata(file.type)}`,
+            `contentType ${encodeTusMetadata(file.type || "application/octet-stream")}`,
             `cacheControl ${encodeTusMetadata("3600")}`
-          ].join(", ")
+          ].join(",")
         }
       });
       if (response.status !== 201) {
