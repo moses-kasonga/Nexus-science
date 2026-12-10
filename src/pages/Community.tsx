@@ -1492,7 +1492,8 @@ export default function CommunityPage() {
       if (finalizeError) throw finalizeError;
       setPendingAttachmentId(null);
       setAttachmentFile(null);
-      if (selectedGroupId) await loadMessages(selectedGroupId);
+      // The finalize RPC publishes the message; the existing Realtime UPDATE
+      // handler loads that single message. Avoid a second full 50-message refresh.
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t.error);
     } finally {
