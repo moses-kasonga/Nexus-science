@@ -21,6 +21,7 @@ export default function AdminFeedback() {
   const [body,setBody]=useState("");
   const [preview,setPreview]=useState(false);
   const [busy,setBusy]=useState(false);
+  const [idempotencyKey,setIdempotencyKey]=useState<string|null>(null);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
   const [loading,setLoading]=useState(true);
@@ -73,7 +74,7 @@ export default function AdminFeedback() {
   }
 
   async function selectMessage(message:Message) {
-    setSelected(message);setPreview(false);setError("");setNotice("");
+    setSelected(message);setPreview(false);setError("");setNotice("");setIdempotencyKey(null);
     setSubject("Re: "+message.subject);setBody("");
     const {data,error:failure}=await supabase.from("feedback_messages").select("id,student_id,sender_id,sender_role,subject,body,reply_to_id,email_sent_at,created_at").eq("reply_to_id",message.id).order("created_at",{ascending:true});
     if(failure){setError(failure.message);setReplies([]);}else setReplies((data??[]) as Message[]);
@@ -84,11 +85,14 @@ export default function AdminFeedback() {
   async function send() {
     if(!selected||!person?.email||!subject.trim()||!body.trim())return;
     setBusy(true);setError("");setNotice("");
-    const {data,error:failure}=await supabase.functions.invoke("send-feedback-reply",{body:{message_id:selected.id,subject:subject.trim(),body:body.trim()}});
+    const requestKey=idempotencyKey??crypto.randomUUID();
+    if(!idempotencyKey)setIdempotencyKey(requestKey);
+    const {data,error:failure}=await supabase.functions.invoke("send-feedback-reply",{body:{message_id:selected.id,idempotency_key:requestKey,subject:subject.trim(),body:body.trim()}});
     setBusy(false);
     if(failure){setError(failure.message||t.errorConfig);return;}
     if(data?.error){setError(data.error);return;}
-    setPreview(false);setNotice(t.sent);setReplies(old=>[...old,{id:data.reply.id,student_id:selected.student_id,sender_id:"",sender_role:"admin",subject,body,reply_to_id:selected.id,email_sent_at:data.reply.email_sent_at,created_at:data.reply.created_at}]);await load();
+    setIdempotencyKey(null);
+    setPreview(false);setNotice(t.sent);setReplies(old=>[...old,...(old.some(x=>x.id===data.reply.id)?[]:[{id:data.reply.id,student_id:selected.student_id,sender_id:"",sender_role:"admin" as const,subject,body,reply_to_id:selected.id,email_sent_at:data.reply.email_sent_at,created_at:data.reply.created_at}])]);await load();
   }
 
   return <section className="admin-feedback-page">
@@ -110,8 +114,8 @@ export default function AdminFeedback() {
         {replies.map(reply=><div className="feedback-message feedback-message-admin" key={reply.id}>{reply.body}<small>{reply.email_sent_at?t.emailSent:""}</small><button className="btn small danger" type="button" disabled={busy} onClick={()=>void removeMessage(reply.id)}>{t.remove}</button></div>)}
         {!preview&&<div className="feedback-reply-form">
           <h3>{t.reply}</h3>
-          <label>{t.subject}<input value={subject} maxLength={160} onChange={e=>setSubject(e.target.value)}/></label>
-          <label>{t.body}<textarea value={body} rows={6} maxLength={10000} onChange={e=>setBody(e.target.value)} placeholder={t.bodyPh}/></label>
+          <label>{t.subject}<input value={subject} maxLength={160} onChange={e=>{setIdempotencyKey(null);setSubject(e.target.value);}}/></label>
+          <label>{t.body}<textarea value={body} rows={6} maxLength={10000} onChange={e=>{setIdempotencyKey(null);setBody(e.target.value);}} placeholder={t.bodyPh}/></label>
           <button className="btn primary" type="button" disabled={!person?.email||!body.trim()||!subject.trim()} onClick={()=>setPreview(true)}>{t.preview}</button>
         </div>}
         {preview&&<section className="feedback-email-preview" aria-label={t.previewTitle}>
