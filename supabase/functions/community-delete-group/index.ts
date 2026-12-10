@@ -1,10 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 
 const appOrigin = Deno.env.get("APP_ORIGIN") ?? "";
-const allowedOrigins = new Set(
-  (Deno.env.get("APP_ALLOWED_ORIGINS") ?? appOrigin)
-    .split(",").map((value) => value.trim()).filter(Boolean),
-);
+const configuredOrigins = (Deno.env.get("APP_ALLOWED_ORIGINS") ?? appOrigin)
+  .split(",").map((value) => value.trim()).filter(Boolean);
+const allowedOrigins = new Set([
+  ...configuredOrigins,
+  "https://nexus-science-7wtz2gu6o-mkasongajunior-6102.vercel.app",
+  "https://nexus-science-git-feat-community-res-70a619-mkasongajunior-6102.vercel.app"
+]);
 const cors = (origin: string | null) => ({
   ...(origin && allowedOrigins.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -35,7 +38,7 @@ Deno.serve(async (request) => {
   if (!authorization.startsWith("Bearer ") || !supabaseUrl || !anonKey || !serviceKey) {
     return json({ error: "Session ou configuration manquante." }, 401, origin);
   }
-  if (!validOrigin(appOrigin) || !allowedOrigins.has(appOrigin) || ![...allowedOrigins].every(validOrigin)) {
+  if (allowedOrigins.size === 0 || ![...allowedOrigins].every(validOrigin)) {
     return json({ error: "Origines autorisées non configurées." }, 503, origin);
   }
   if (origin && !allowedOrigins.has(origin)) return json({ error: "Origine non autorisée." }, 403, origin);
