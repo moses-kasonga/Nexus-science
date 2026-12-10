@@ -518,10 +518,9 @@ function CommunityAttachmentPreview({
 }
 
 export default function CommunityPage() {
-  const { session, profile, loading: authLoading } = useAuth();
+  const { userId, profile, loading: authLoading } = useAuth();
   const language = useLanguage();
   const t = copy[language];
-  const userId = session?.user.id ?? null;
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -692,42 +691,61 @@ export default function CommunityPage() {
   const isModerator = isMember && selectedMembership?.role === "owner_moderator";
 
   const loadCommunity = useCallback(async () => {
-    if (!userId) return;
-    setError("");
-    const [groupResult, membershipResult, preferenceResult, courseResult] = await Promise.all([
-      supabase.from("community_groups")
-        .select("id,name,description,visibility,subject,education_level,course_id,owner_id,created_at,deletion_state")
-        .order("created_at", { ascending: false }).limit(100),
-      supabase.from("community_members")
-        .select("group_id,user_id,role,status").eq("user_id", userId),
-      supabase.from("community_preferences")
-        .select("user_id,education_level,subjects").eq("user_id", userId).maybeSingle(),
-      supabase.from("courses")
-        .select("id,name,category,level").eq("published", true).is("archived_at", null).order("name")
-    ]);
-    if (groupResult.error) setError(groupResult.error.message);
-    if (membershipResult.error) setError(membershipResult.error.message);
-    setGroups((groupResult.data ?? []) as CommunityGroup[]);
-    setMemberships((membershipResult.data ?? []) as Membership[]);
-    setCourses((courseResult.data ?? []) as Course[]);
-    if (preferenceResult.data) {
-      setEducationLevel(preferenceResult.data.education_level as EducationLevel);
-      setSubjects((preferenceResult.data.subjects ?? []) as Subject[]);
-      setPreferencesReady(true);
-      setShowPreferences(false);
-    } else {
-      setPreferencesReady(false);
-      setShowPreferences(false);
+    if (!userId) {
+      setGroups([]);
+      setMemberships([]);
+      setCourses([]);
+      setSelectedGroupId("");
+      setLoading(false);
+      return;
     }
-    const visibleGroups = (groupResult.data ?? []) as CommunityGroup[];
-    const ownMemberships = (membershipResult.data ?? []) as Membership[];
-    setSelectedGroupId((current) => {
-      if (current && visibleGroups.some((group) => group.id === current)) return current;
-      const firstActive = ownMemberships.find((membership) => membership.status === "active");
-      return firstActive?.group_id ?? visibleGroups[0]?.id ?? "";
-    });
-    setLoading(false);
-  }, [userId]);
+
+    setLoading(true);
+    setError("");
+    try {
+      const [groupResult, membershipResult, preferenceResult, courseResult] = await Promise.all([
+        supabase.from("community_groups")
+          .select("id,name,description,visibility,subject,education_level,course_id,owner_id,created_at,deletion_state")
+          .order("created_at", { ascending: false }).limit(100),
+        supabase.from("community_members")
+          .select("group_id,user_id,role,status").eq("user_id", userId),
+        supabase.from("community_preferences")
+          .select("user_id,education_level,subjects").eq("user_id", userId).maybeSingle(),
+        supabase.from("courses")
+          .select("id,name,category,level").eq("published", true).is("archived_at", null).order("name")
+      ]);
+
+      const failedResult = [groupResult, membershipResult, preferenceResult, courseResult]
+        .find((result) => result.error);
+      if (failedResult?.error) throw failedResult.error;
+
+      const visibleGroups = (groupResult.data ?? []) as CommunityGroup[];
+      const ownMemberships = (membershipResult.data ?? []) as Membership[];
+      setGroups(visibleGroups);
+      setMemberships(ownMemberships);
+      setCourses((courseResult.data ?? []) as Course[]);
+
+      if (preferenceResult.data) {
+        setEducationLevel(preferenceResult.data.education_level as EducationLevel);
+        setSubjects((preferenceResult.data.subjects ?? []) as Subject[]);
+        setPreferencesReady(true);
+        setShowPreferences(false);
+      } else {
+        setPreferencesReady(false);
+        setShowPreferences(false);
+      }
+
+      setSelectedGroupId((current) => {
+        if (current && visibleGroups.some((group) => group.id === current)) return current;
+        const firstActive = ownMemberships.find((membership) => membership.status === "active");
+        return firstActive?.group_id ?? visibleGroups[0]?.id ?? "";
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setLoading(false);
+    }
+  }, [userId, t.error]);
 
   const loadMessages = useCallback(async (groupId: string, merge = false) => {
     const requestSequence = ++messageLoadSequence.current;
@@ -933,28 +951,40 @@ export default function CommunityPage() {
   ]);
 
   const loadLiveSession = useCallback(async (groupId: string) => {
-    const { data, error: liveError } = await supabase.from("live_sessions")
-      .select("id,host_id,title,status,started_at")
-      .eq("group_id", groupId).eq("status", "live")
-      .order("started_at", { ascending: false }).limit(1).maybeSingle();
-    if (liveError) { setError(liveError.message); return; }
-    setLiveSession(data as LiveSessionInfo | null);
-  }, []);
+    try {
+      const { data, error: liveError } = await supabase.from("live_sessions")
+        .select("id,host_id,title,status,started_at")
+        .eq("group_id", groupId).eq("status", "live")
+        .order("started_at", { ascending: false }).limit(1).maybeSingle();
+      if (liveError) throw liveError;
+      setLiveSession(data as LiveSessionInfo | null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      // This read does not own a separate loading flag.
+    }
+  }, [t.error]);
 
   const loadRoster = useCallback(async (groupId: string) => {
-    const [pendingResult, activeResult] = await Promise.all([
-      supabase.from("community_members")
-        .select("user_id,role,status,created_at,profiles!community_members_user_id_fkey(first_name,last_name)")
-        .eq("group_id", groupId).eq("status", "pending").order("created_at"),
-      supabase.from("community_members")
-        .select("user_id,role,status,created_at,profiles!community_members_user_id_fkey(first_name,last_name)")
-        .eq("group_id", groupId).eq("status", "active").order("created_at")
-    ]);
-    if (pendingResult.error) setError(pendingResult.error.message);
-    if (activeResult.error) setError(activeResult.error.message);
-    setPendingMembers((pendingResult.data ?? []) as unknown as RosterMember[]);
-    setActiveMembers((activeResult.data ?? []) as unknown as RosterMember[]);
-  }, []);
+    try {
+      const [pendingResult, activeResult] = await Promise.all([
+        supabase.from("community_members")
+          .select("user_id,role,status,created_at,profiles!community_members_user_id_fkey(first_name,last_name)")
+          .eq("group_id", groupId).eq("status", "pending").order("created_at"),
+        supabase.from("community_members")
+          .select("user_id,role,status,created_at,profiles!community_members_user_id_fkey(first_name,last_name)")
+          .eq("group_id", groupId).eq("status", "active").order("created_at")
+      ]);
+      if (pendingResult.error) throw pendingResult.error;
+      if (activeResult.error) throw activeResult.error;
+      setPendingMembers((pendingResult.data ?? []) as unknown as RosterMember[]);
+      setActiveMembers((activeResult.data ?? []) as unknown as RosterMember[]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      // The roster has no separate loading indicator; the panel remains usable.
+    }
+  }, [t.error]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -1133,12 +1163,19 @@ export default function CommunityPage() {
     event.preventDefault();
     if (!userId || subjects.length !== 2) { setError(t.chooseTwo); return; }
     setSaving(true); setError(""); setNotice("");
-    const { error: saveError } = await supabase.from("community_preferences").upsert({
-      user_id: userId, education_level: educationLevel, subjects, updated_at: new Date().toISOString()
-    }, { onConflict: "user_id" });
-    setSaving(false);
-    if (saveError) { setError(saveError.message); return; }
-    setPreferencesReady(true); setShowPreferences(false); setNotice(t.saved);
+    try {
+      const { error: saveError } = await supabase.from("community_preferences").upsert({
+        user_id: userId, education_level: educationLevel, subjects, updated_at: new Date().toISOString()
+      }, { onConflict: "user_id" });
+      if (saveError) throw saveError;
+      setPreferencesReady(true);
+      setShowPreferences(false);
+      setNotice(t.saved);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const createGroup = async (event: FormEvent) => {
@@ -1183,11 +1220,18 @@ export default function CommunityPage() {
 
   const joinGroup = async (group: CommunityGroup) => {
     setError(""); setNotice("");
-    const { data, error: joinError } = await supabase.rpc("community_join_group", { p_group_id: group.id });
-    if (joinError) { setError(joinError.message); return; }
-    await loadCommunity();
-    setSelectedGroupId(group.id);
-    setNotice(data === "requested" || data === "request_pending" ? t.requestedNotice : t.joinedNotice);
+    setSaving(true);
+    try {
+      const { data, error: joinError } = await supabase.rpc("community_join_group", { p_group_id: group.id });
+      if (joinError) throw joinError;
+      await loadCommunity();
+      setSelectedGroupId(group.id);
+      setNotice(data === "requested" || data === "request_pending" ? t.requestedNotice : t.joinedNotice);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const stopMessageLongPress = () => {
@@ -1292,25 +1336,38 @@ export default function CommunityPage() {
   const sendMessage = async (event?: FormEvent) => {
     event?.preventDefault();
     const content = messageDraft.trim();
-    if (!content || !userId || !selectedGroup || !isMember || sending) return;
-    setSending(true); setError("");
-    const { error: sendError } = await supabase.from("community_messages").insert({
-      group_id: selectedGroup.id, user_id: userId, type: "text", content
-    });
-    setSending(false);
-    if (sendError) { setError(sendError.message); return; }
-    setMessageDraft("");
+    if (!content || content.length > 4000 || !userId || !selectedGroup || !isMember || sending) return;
+    setSending(true);
+    setError("");
+    try {
+      const { error: sendError } = await supabase.from("community_messages").insert({
+        group_id: selectedGroup.id, user_id: userId, type: "text", content
+      });
+      if (sendError) throw sendError;
+      setMessageDraft("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setSending(false);
+    }
   };
 
   const finalizeAttachment = async (attachmentId: string) => {
-    setUploadingAttachment(true); setError("");
-    const { error: finalizeError } = await supabase.functions.invoke("community-attachment-finalize", {
-      body: { attachment_id: attachmentId }
-    });
-    setUploadingAttachment(false);
-    if (finalizeError) { setError(finalizeError.message); return; }
-    setPendingAttachmentId(null); setAttachmentFile(null);
-    if (selectedGroupId) await loadMessages(selectedGroupId);
+    setUploadingAttachment(true);
+    setError("");
+    try {
+      const { error: finalizeError } = await supabase.functions.invoke("community-attachment-finalize", {
+        body: { attachment_id: attachmentId }
+      });
+      if (finalizeError) throw finalizeError;
+      setPendingAttachmentId(null);
+      setAttachmentFile(null);
+      if (selectedGroupId) await loadMessages(selectedGroupId);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setUploadingAttachment(false);
+    }
   };
 
   const uploadAttachment = async () => {
@@ -1320,29 +1377,58 @@ export default function CommunityPage() {
       setError("Format non pris en charge ou fichier supérieur à 10 Mo.");
       return;
     }
-    setUploadingAttachment(true); setError("");
-    const { data: reservation, error: reserveError } = await supabase.rpc("community_reserve_message_attachment", {
-      p_group_id: selectedGroup.id,
-      p_request_key: crypto.randomUUID(),
-      p_filename: attachmentFile.name,
-      p_mime_type: attachmentFile.type,
-      p_byte_size: attachmentFile.size,
-      p_caption: ""
-    });
-    if (reserveError || !reservation?.attachment_id || !reservation?.storage_path) {
-      setUploadingAttachment(false); setError(reserveError?.message || t.error); return;
+
+    setUploadingAttachment(true);
+    setError("");
+    let reservationId: string | null = null;
+
+    try {
+      const { data: reservation, error: reserveError } = await supabase.rpc("community_reserve_message_attachment", {
+        p_group_id: selectedGroup.id,
+        p_request_key: crypto.randomUUID(),
+        p_filename: attachmentFile.name,
+        p_mime_type: attachmentFile.type,
+        p_byte_size: attachmentFile.size,
+        p_caption: ""
+      });
+      if (reserveError) throw reserveError;
+      if (!reservation?.attachment_id || !reservation?.storage_path) {
+        throw new Error(t.error);
+      }
+
+      reservationId = reservation.attachment_id;
+      setPendingAttachmentId(reservationId);
+      const { error: uploadError } = await supabase.storage.from("community-attachments").upload(
+        reservation.storage_path, attachmentFile,
+        { upsert: false, contentType: attachmentFile.type, cacheControl: "3600" }
+      );
+      if (uploadError) throw uploadError;
+
+      const { error: finalizeError } = await supabase.functions.invoke("community-attachment-finalize", {
+        body: { attachment_id: reservationId }
+      });
+      if (finalizeError) throw finalizeError;
+
+      setPendingAttachmentId(null);
+      setAttachmentFile(null);
+      if (selectedGroupId) await loadMessages(selectedGroupId);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : t.error;
+      setError(message);
+      if (reservationId) {
+        try {
+          const { error: cleanupError } = await supabase.rpc("community_fail_message_attachment", {
+            p_attachment_id: reservationId
+          });
+          if (cleanupError) setError(message + " · Nettoyage à réessayer : " + cleanupError.message);
+          else setPendingAttachmentId(null);
+        } catch (cleanupCause) {
+          setError(message + " · Nettoyage à réessayer : " + (cleanupCause instanceof Error ? cleanupCause.message : t.error));
+        }
+      }
+    } finally {
+      setUploadingAttachment(false);
     }
-    setPendingAttachmentId(reservation.attachment_id);
-    const { error: uploadError } = await supabase.storage.from("community-attachments").upload(
-      reservation.storage_path, attachmentFile,
-      { upsert: false, contentType: attachmentFile.type, cacheControl: "3600" }
-    );
-    if (uploadError) {
-      await supabase.rpc("community_fail_message_attachment", { p_attachment_id: reservation.attachment_id });
-      setPendingAttachmentId(null); setUploadingAttachment(false); setError(uploadError.message); return;
-    }
-    setUploadingAttachment(false);
-    await finalizeAttachment(reservation.attachment_id);
   };
 
   const uploadAudioBlob = async (
@@ -1639,67 +1725,116 @@ export default function CommunityPage() {
   };
 
   const openAttachment = async (storagePath: string) => {
-    const { data, error: urlError } = await supabase.storage.from("community-attachments").createSignedUrl(storagePath, 60);
-    if (urlError || !data?.signedUrl) { setError(urlError?.message || t.error); return; }
-    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+    try {
+      const { data, error: urlError } = await supabase.storage
+        .from("community-attachments")
+        .createSignedUrl(storagePath, 60);
+      if (urlError) throw urlError;
+      if (!data?.signedUrl) throw new Error(t.error);
+      window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      // Signed URLs are short-lived and are not retained in component state.
+    }
   };
 
   const openLive = async (start: boolean) => {
-    if (!selectedGroup || !userId) return;
-    setOpeningLive(true); setError("");
-    if (start) {
-      const { data, error: startError } = await supabase.rpc("community_start_live_session", {
-        p_group_id: selectedGroup.id, p_title: t.titleLive + " — " + selectedGroup.name
-      });
-      if (startError) { setOpeningLive(false); setError(startError.message); return; }
-      await loadLiveSession(selectedGroup.id);
-      const { data: sessionData } = await supabase.from("live_sessions")
-        .select("id,host_id,title,status,started_at").eq("id", data).single();
-      setLiveSession(sessionData as LiveSessionInfo);
-    } else if (liveSession) {
-      const { error: joinError } = await supabase.rpc("community_join_live_session", { p_session_id: liveSession.id });
-      if (joinError) { setOpeningLive(false); setError(joinError.message); return; }
+    if (!selectedGroup || !userId || openingLive) return;
+    setOpeningLive(true);
+    setError("");
+    try {
+      if (start) {
+        const { data: sessionId, error: startError } = await supabase.rpc("community_start_live_session", {
+          p_group_id: selectedGroup.id,
+          p_title: t.titleLive + " — " + selectedGroup.name
+        });
+        if (startError) throw startError;
+        if (!sessionId) throw new Error(t.sessionError);
+
+        const { data: sessionData, error: sessionError } = await supabase.from("live_sessions")
+          .select("id,host_id,title,status,started_at")
+          .eq("id", sessionId)
+          .maybeSingle();
+        if (sessionError) throw sessionError;
+        if (!sessionData) throw new Error(t.sessionError);
+        setLiveSession(sessionData as LiveSessionInfo);
+      } else if (liveSession) {
+        const { error: joinError } = await supabase.rpc("community_join_live_session", {
+          p_session_id: liveSession.id
+        });
+        if (joinError) throw joinError;
+      } else {
+        throw new Error(t.sessionError);
+      }
+
+      setLiveModalOpen(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.sessionError);
+    } finally {
+      setOpeningLive(false);
     }
-    setLiveModalOpen(true);
-    setOpeningLive(false);
   };
 
   const moderate = async (targetUserId: string, action: "approve" | "reject" | "block" | "remove") => {
-    if (!selectedGroup) return;
-    const { error: moderationError } = await supabase.rpc("community_review_membership", {
-      p_group_id: selectedGroup.id, p_user_id: targetUserId, p_action: action
-    });
-    if (moderationError) { setError(moderationError.message); return; }
-    await loadRoster(selectedGroup.id);
-    await loadCommunity();
-    setNotice(t.moderationDone);
+    if (!selectedGroup || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const { error: moderationError } = await supabase.rpc("community_review_membership", {
+        p_group_id: selectedGroup.id, p_user_id: targetUserId, p_action: action
+      });
+      if (moderationError) throw moderationError;
+      await loadRoster(selectedGroup.id);
+      await loadCommunity();
+      setNotice(t.moderationDone);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const deleteGroup = async () => {
     if (!selectedGroup || deletingGroup || (selectedGroup.owner_id !== userId && profile?.role !== "admin")) return;
     if (!window.confirm(t.deleteConfirm)) return;
-    setDeletingGroup(true); setError(""); setNotice("");
-    const { error: deleteError } = await supabase.functions.invoke("community-delete-group", {
-      body: { group_id: selectedGroup.id }
-    });
-    setDeletingGroup(false);
-    if (deleteError) { setError(deleteError.message); return; }
-    setNotice(t.deleted);
-    setLiveModalOpen(false);
-    setSelectedGroupId("");
-    await loadCommunity();
+    setDeletingGroup(true);
+    setError("");
+    setNotice("");
+    try {
+      const { error: deleteError } = await supabase.functions.invoke("community-delete-group", {
+        body: { group_id: selectedGroup.id }
+      });
+      if (deleteError) throw deleteError;
+      setNotice(t.deleted);
+      setLiveModalOpen(false);
+      setSelectedGroupId("");
+      await loadCommunity();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setDeletingGroup(false);
+    }
   };
 
   const transferOwnership = async () => {
-    if (!selectedGroup || !newOwnerId || !window.confirm(t.transferConfirm)) return;
-    const { error: transferError } = await supabase.rpc("community_transfer_ownership", {
-      p_group_id: selectedGroup.id, p_new_owner_id: newOwnerId
-    });
-    if (transferError) { setError(transferError.message); return; }
-    setNewOwnerId("");
-    await loadCommunity();
-    await loadRoster(selectedGroup.id);
-    setNotice(t.transferred);
+    if (!selectedGroup || !newOwnerId || saving || !window.confirm(t.transferConfirm)) return;
+    setSaving(true);
+    setError("");
+    try {
+      const { error: transferError } = await supabase.rpc("community_transfer_ownership", {
+        p_group_id: selectedGroup.id, p_new_owner_id: newOwnerId
+      });
+      if (transferError) throw transferError;
+      setNewOwnerId("");
+      await loadCommunity();
+      await loadRoster(selectedGroup.id);
+      setNotice(t.transferred);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setSaving(false);
+    }
   };
 
 
@@ -1724,7 +1859,7 @@ export default function CommunityPage() {
   }, []);
 
   if (authLoading || loading) return <section className={"community-page wrap" + (mobileChatOpen ? " mobile-chat-open" : "") + (showCreateGroup ? " show-create-group" : "")}><p>{t.loading}</p></section>;
-  if (!session) return <Navigate to="/connexion" replace state={{ from: "/community" }} />;
+  if (!userId) return <Navigate to="/connexion" replace state={{ from: "/community" }} />;
 
   return (
     <section className={"community-page wrap" + (mobileChatOpen ? " mobile-chat-open" : "") + (showCreateGroup ? " show-create-group" : "") + (showPreferences ? " show-preferences" : "")}>

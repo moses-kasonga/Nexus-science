@@ -101,10 +101,9 @@ async function fetchCommunityProfiles(groupId: string, userIds: string[]) {
 }
 
 export default function LiveSession({ groupId, sessionId, onClose }: Props) {
-  const { session, loading: authLoading } = useAuth();
+  const { userId, loading: authLoading } = useAuth();
   const language = useLanguage();
   const t = labels[language];
-  const userId = session?.user.id ?? null;
   const [groupName, setGroupName] = useState("");
   const [liveSession, setLiveSession] = useState<SessionRow | null>(null);
   const [participants, setParticipants] = useState<Participant[]>([]);
@@ -154,11 +153,19 @@ export default function LiveSession({ groupId, sessionId, onClose }: Props) {
   }, [groupId, sessionId]);
 
   const refreshSession = useCallback(async () => {
-    const { data, error: sessionError } = await supabase.from("live_sessions")
-      .select("id,group_id,host_id,title,status,started_at").eq("id", sessionId).maybeSingle();
-    if (sessionError) { setError(sessionError.message); return; }
-    setLiveSession(data as SessionRow | null);
-  }, [sessionId]);
+    try {
+      const { data, error: sessionError } = await supabase.from("live_sessions")
+        .select("id,group_id,host_id,title,status,started_at")
+        .eq("id", sessionId)
+        .maybeSingle();
+      if (sessionError) throw sessionError;
+      setLiveSession(data as SessionRow | null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      // Realtime refresh does not own a separate loading state.
+    }
+  }, [sessionId, t.error]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -171,70 +178,82 @@ export default function LiveSession({ groupId, sessionId, onClose }: Props) {
         setLoading(false);
         return;
       }
-      setLoading(true); setError("");
-      const [groupResult, sessionResult, membershipResult] = await Promise.all([
-        supabase.from("community_groups").select("name").eq("id", groupId).maybeSingle(),
-        supabase.from("live_sessions").select("id,group_id,host_id,title,status,started_at").eq("id", sessionId).maybeSingle(),
-        supabase.from("community_members").select("role,status").eq("group_id", groupId).eq("user_id", userId).maybeSingle()
-      ]);
-      if (!active) return;
-      if (groupResult.error || sessionResult.error || membershipResult.error || !groupResult.data || !sessionResult.data) {
-        setError(groupResult.error?.message || sessionResult.error?.message || membershipResult.error?.message || t.error);
-        setLoading(false);
-        return;
+
+      setLoading(true);
+      setError("");
+      try {
+        const [groupResult, sessionResult, membershipResult] = await Promise.all([
+          supabase.from("community_groups").select("name").eq("id", groupId).maybeSingle(),
+          supabase.from("live_sessions").select("id,group_id,host_id,title,status,started_at").eq("id", sessionId).maybeSingle(),
+          supabase.from("community_members").select("role,status").eq("group_id", groupId).eq("user_id", userId).maybeSingle()
+        ]);
+
+        if (groupResult.error) throw groupResult.error;
+        if (sessionResult.error) throw sessionResult.error;
+        if (membershipResult.error) throw membershipResult.error;
+        if (!groupResult.data || !sessionResult.data || membershipResult.data?.status !== "active") {
+          throw new Error(t.error);
+        }
+        if (sessionResult.data.status !== "live" || sessionResult.data.group_id !== groupId) {
+          throw new Error(t.ended);
+        }
+        if (!active) return;
+
+        setGroupName(groupResult.data.name);
+        setLiveSession(sessionResult.data as SessionRow);
+        setIsModerator(membershipResult.data.role === "owner_moderator");
+
+        const { error: joinError } = await supabase.rpc("community_join_live_session", { p_session_id: sessionId });
+        if (joinError) throw joinError;
+        if (!active) return;
+
+        setJoined(true);
+        await Promise.all([loadParticipants(), loadMessages()]);
+        if (!active) return;
+
+        channel = supabase.channel("live-room-" + sessionId)
+          .on("postgres_changes", {
+            event: "*", schema: "public", table: "community_messages",
+            filter: "group_id=eq." + groupId
+          }, async (payload) => {
+            const row = payload.new as { id?: string } | null;
+            if (!row?.id) return;
+            try {
+              const { data, error: messageError } = await supabase.from("community_messages")
+                .select("id,session_id,user_id,type,content,created_at")
+                .eq("id", row.id).maybeSingle();
+              if (messageError) throw messageError;
+              if (!data || data.session_id !== sessionId) return;
+              const profiles = await fetchCommunityProfiles(groupId, data.user_id ? [data.user_id] : []);
+              const message = {
+                ...data,
+                profiles: data.user_id ? profiles.get(data.user_id) ?? null : null
+              } as LiveMessage;
+              setMessages((previous) => {
+                const next = previous.filter((item) => item.id !== message.id);
+                return [...next, message].sort((a, b) => a.created_at.localeCompare(b.created_at));
+              });
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : t.error);
+            }
+          })
+          .on("postgres_changes", {
+            event: "*", schema: "public", table: "live_participants",
+            filter: "session_id=eq." + sessionId
+          }, () => { void loadParticipants(); })
+          .on("postgres_changes", {
+            event: "*", schema: "public", table: "live_sessions",
+            filter: "id=eq." + sessionId
+          }, () => { void refreshSession(); })
+          .subscribe();
+      } catch (cause) {
+        if (active) {
+          setError(cause instanceof Error ? cause.message : t.error);
+          if (joined) setJoined(false);
+        }
+      } finally {
+        if (active) setLoading(false);
       }
-      setGroupName(groupResult.data.name);
-      setLiveSession(sessionResult.data as SessionRow);
-      setIsModerator(membershipResult.data?.status === "active" && membershipResult.data?.role === "owner_moderator");
-
-      const { error: joinError } = await supabase.rpc("community_join_live_session", { p_session_id: sessionId });
-      if (!active) return;
-      if (joinError) {
-        setError(joinError.message);
-        setLoading(false);
-        return;
-      }
-      setJoined(true);
-      await Promise.all([loadParticipants(), loadMessages()]);
-      if (!active) return;
-
-      channel = supabase.channel("live-room-" + sessionId)
-        .on("postgres_changes", {
-          event: "*", schema: "public", table: "community_messages",
-          filter: "group_id=eq." + groupId
-        }, async (payload) => {
-          const row = payload.new as { id?: string } | null;
-          if (!row?.id) return;
-          try {
-            const { data, error: messageError } = await supabase.from("community_messages")
-              .select("id,session_id,user_id,type,content,created_at")
-              .eq("id", row.id).maybeSingle();
-            if (messageError) throw messageError;
-            if (!data || data.session_id !== sessionId) return;
-            const profiles = await fetchCommunityProfiles(groupId, data.user_id ? [data.user_id] : []);
-            const message = {
-              ...data,
-              profiles: data.user_id ? profiles.get(data.user_id) ?? null : null
-            } as LiveMessage;
-            setMessages((previous) => {
-              const next = previous.filter((item) => item.id !== message.id);
-              return [...next, message].sort((a, b) => a.created_at.localeCompare(b.created_at));
-            });
-          } catch (cause) {
-            setError(cause instanceof Error ? cause.message : "Unable to load the new message.");
-          }
-        })
-        .on("postgres_changes", {
-          event: "*", schema: "public", table: "live_participants",
-          filter: "session_id=eq." + sessionId
-        }, () => { void loadParticipants(); })
-        .on("postgres_changes", {
-          event: "*", schema: "public", table: "live_sessions",
-          filter: "id=eq." + sessionId
-        }, () => { void refreshSession(); })
-        .subscribe();
-
-      setLoading(false);
     };
 
     void init();
@@ -246,43 +265,71 @@ export default function LiveSession({ groupId, sessionId, onClose }: Props) {
 
   useEffect(() => {
     if (!joined || !liveSession || liveSession.status !== "live") return;
-    const interval = window.setInterval(() => {
-      void supabase.rpc("community_ping_live_session", { p_session_id: sessionId })
-        .then(({ error: pingError }) => {
-          if (pingError) setError(pingError.message);
-          else void loadParticipants();
+    const heartbeat = async () => {
+      try {
+        const { error: pingError } = await supabase.rpc("community_ping_live_session", {
+          p_session_id: sessionId
         });
-    }, 30_000);
+        if (pingError) throw pingError;
+        await loadParticipants();
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : t.error);
+      } finally {
+        // Presence is refreshed on the next heartbeat if the connection is interrupted.
+      }
+    };
+    const interval = window.setInterval(() => { void heartbeat(); }, 30_000);
     return () => window.clearInterval(interval);
   }, [joined, liveSession?.status, sessionId, loadParticipants]);
 
   const sendQuestion = async (event: FormEvent) => {
     event.preventDefault();
     const content = draft.trim();
-    if (!content || !userId || !joined || liveSession?.status !== "live" || sending) return;
-    setSending(true); setError("");
-    const { error: sendError } = await supabase.from("community_messages").insert({
-      group_id: groupId, session_id: sessionId, user_id: userId, type: "question", content
-    });
-    setSending(false);
-    if (sendError) { setError(sendError.message); return; }
-    setDraft("");
+    if (!content || content.length > 4000 || !userId || !joined || liveSession?.status !== "live" || sending) return;
+    setSending(true);
+    setError("");
+    try {
+      const { error: sendError } = await supabase.from("community_messages").insert({
+        group_id: groupId, session_id: sessionId, user_id: userId, type: "question", content
+      });
+      if (sendError) throw sendError;
+      setDraft("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      setSending(false);
+    }
   };
 
   const leave = async () => {
-    if (joined) {
-      const { error: leaveError } = await supabase.rpc("community_leave_live_session", { p_session_id: sessionId });
-      if (leaveError) setError(leaveError.message);
+    try {
+      if (joined) {
+        const { error: leaveError } = await supabase.rpc("community_leave_live_session", {
+          p_session_id: sessionId
+        });
+        if (leaveError) throw leaveError;
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
       setJoined(false);
+      onClose();
     }
-    onClose();
   };
 
   const endSession = async () => {
-    const { error: endError } = await supabase.rpc("community_end_live_session", { p_session_id: sessionId });
-    if (endError) { setError(endError.message); return; }
-    await refreshSession();
-    await loadParticipants();
+    try {
+      const { error: endError } = await supabase.rpc("community_end_live_session", {
+        p_session_id: sessionId
+      });
+      if (endError) throw endError;
+      await refreshSession();
+      await loadParticipants();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t.error);
+    } finally {
+      // Keep the revision panel open so the host can retry after a transient failure.
+    }
   };
 
   if (loading) return (
