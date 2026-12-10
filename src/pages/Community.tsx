@@ -56,6 +56,134 @@ function formatAttachmentSize(bytes: number) {
   return (bytes / (1024 * 1024)).toFixed(1) + " Mo";
 }
 
+
+const COMMUNITY_TUS_CHUNK_BYTES = 6 * 1024 * 1024;
+const COMMUNITY_TUS_RETRY_DELAYS_MS = [0, 1500, 3000, 5000, 10000];
+
+function encodeTusMetadata(value: string) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  bytes.forEach((byte) => { binary += String.fromCharCode(byte); });
+  return btoa(binary);
+}
+
+async function fetchTusRequest(url: string, init: RequestInit, timeoutMs = 45000) {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+async function uploadCommunityFileResumable(
+  file: File,
+  storagePath: string,
+  onProgress: (percentage: number) => void
+) {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const accessToken = sessionData.session?.access_token;
+  if (!accessToken) throw new Error("Session utilisateur expirée. Reconnecte-toi.");
+
+  const projectUrl = new URL(supabase.supabaseUrl);
+  if (!projectUrl.hostname.endsWith(".supabase.co")) {
+    throw new Error("Domaine Supabase Storage direct indisponible pour ce projet.");
+  }
+  const projectRef = projectUrl.hostname.slice(0, -".supabase.co".length);
+  const endpoint = `https://${projectRef}.storage.supabase.co/storage/v1/upload/resumable`;
+  const headers = {
+    apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string,
+    authorization: `Bearer ${accessToken}`,
+    "Tus-Resumable": "1.0.0"
+  };
+
+  let uploadUrl = "";
+  let lastCreateError: Error | null = null;
+  for (const delay of COMMUNITY_TUS_RETRY_DELAYS_MS) {
+    if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
+    try {
+      const response = await fetchTusRequest(endpoint, {
+        method: "POST",
+        headers: {
+          ...headers,
+          "Upload-Length": String(file.size),
+          "Upload-Metadata": [
+            `bucketName ${encodeTusMetadata("community-attachments")}`,
+            `objectName ${encodeTusMetadata(storagePath)}`,
+            `contentType ${encodeTusMetadata(file.type)}`,
+            `cacheControl ${encodeTusMetadata("3600")}`
+          ].join(", ")
+        }
+      });
+      if (response.status !== 201) {
+        if (response.status >= 500) throw new Error(`Storage TUS create failed: HTTP ${response.status}`);
+        throw new Error(`Storage TUS create failed: HTTP ${response.status} ${await response.text()}`);
+      }
+      const location = response.headers.get("Location");
+      if (!location) throw new Error("Supabase Storage n'a pas retourné l'URL de reprise TUS.");
+      uploadUrl = new URL(location, endpoint).toString();
+      break;
+    } catch (cause) {
+      lastCreateError = cause instanceof Error ? cause : new Error(String(cause));
+    }
+  }
+  if (!uploadUrl) throw lastCreateError ?? new Error("Impossible de démarrer l'envoi résumable.");
+
+  let offset = 0;
+  let retries = 0;
+  while (offset < file.size) {
+    try {
+      const headResponse = await fetchTusRequest(uploadUrl, {
+        method: "HEAD",
+        headers: { ...headers, "Cache-Control": "no-store" }
+      });
+      if (!headResponse.ok) {
+        if (headResponse.status >= 500) throw new Error(`Storage TUS status failed: HTTP ${headResponse.status}`);
+        throw new Error(`Storage TUS status failed: HTTP ${headResponse.status}`);
+      }
+      const serverOffset = Number(headResponse.headers.get("Upload-Offset"));
+      if (!Number.isFinite(serverOffset) || serverOffset < 0 || serverOffset > file.size) {
+        throw new Error("Offset de reprise TUS invalide.");
+      }
+      offset = serverOffset;
+      onProgress(Math.round((offset / file.size) * 100));
+      if (offset >= file.size) break;
+
+      const chunk = file.slice(offset, Math.min(offset + COMMUNITY_TUS_CHUNK_BYTES, file.size));
+      const patchResponse = await fetchTusRequest(uploadUrl, {
+        method: "PATCH",
+        headers: {
+          ...headers,
+          "Content-Type": "application/offset+octet-stream",
+          "Upload-Offset": String(offset)
+        },
+        body: chunk
+      });
+      if (patchResponse.status !== 204) {
+        if (patchResponse.status >= 500) throw new Error(`Storage TUS chunk failed: HTTP ${patchResponse.status}`);
+        throw new Error(`Storage TUS chunk failed: HTTP ${patchResponse.status} ${await patchResponse.text()}`);
+      }
+      const nextOffset = Number(patchResponse.headers.get("Upload-Offset"));
+      if (!Number.isFinite(nextOffset) || nextOffset <= offset || nextOffset > file.size) {
+        throw new Error("Supabase Storage a retourné un offset TUS invalide.");
+      }
+      offset = nextOffset;
+      retries = 0;
+      onProgress(Math.round((offset / file.size) * 100));
+    } catch (cause) {
+      if (retries >= COMMUNITY_TUS_RETRY_DELAYS_MS.length - 1) {
+        throw cause instanceof Error ? cause : new Error(String(cause));
+      }
+      const delay = COMMUNITY_TUS_RETRY_DELAYS_MS[++retries];
+      await new Promise((resolve) => window.setTimeout(resolve, delay));
+      // Re-read the server offset on the next iteration: a PATCH may have
+      // completed even when its response was lost by an unstable connection.
+    }
+  }
+}
+
 function formatAudioDuration(milliseconds: number) {
   const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
   const minutes = Math.floor(totalSeconds / 60);
@@ -1398,11 +1526,9 @@ export default function CommunityPage() {
 
       reservationId = reservation.attachment_id;
       setPendingAttachmentId(reservationId);
-      const { error: uploadError } = await supabase.storage.from("community-attachments").upload(
-        reservation.storage_path, attachmentFile,
-        { upsert: false, contentType: attachmentFile.type, cacheControl: "3600" }
-      );
-      if (uploadError) throw uploadError;
+      await uploadCommunityFileResumable(attachmentFile, reservation.storage_path, () => {
+        // Progress is kept local to the upload operation; the UI remains unchanged.
+      });
 
       const { error: finalizeError } = await supabase.functions.invoke("community-attachment-finalize", {
         body: { attachment_id: reservationId }
