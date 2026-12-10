@@ -126,7 +126,11 @@ Deno.serve(async (request) => {
     .eq("uploaded_by", authData.user.id)
     .maybeSingle();
 
-  if (reservationError || !reservation) return json({ error: "Réservation introuvable." }, 404, origin);
+  if (reservationError) {
+    console.error("Community attachment reservation lookup failed:", reservationError.code, reservationError.message);
+    return json({ error: "Lecture de la réservation impossible. Réessaie plus tard.", code: reservationError.code }, 500, origin);
+  }
+  if (!reservation) return json({ error: "Réservation introuvable." }, 404, origin);
   if (reservation.status === "finalized") return json({ ok: true, status: "finalized" }, 200, origin);
   if (reservation.status !== "pending") return json({ error: "Réservation non active." }, 409, origin);
 
