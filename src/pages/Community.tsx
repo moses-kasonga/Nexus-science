@@ -51,6 +51,68 @@ function isCommunityPdfMime(mimeType?: string | null) {
   return mimeType === "application/pdf";
 }
 
+
+const COMMUNITY_SIGNED_URL_TTL_SECONDS = 60 * 60;
+const COMMUNITY_SIGNED_URL_CACHE_MARGIN_MS = 60 * 1000;
+const COMMUNITY_SIGNED_URL_CACHE = new Map<string, { url: string; expiresAt: number }>();
+const COMMUNITY_SIGNED_URL_PENDING = new Map<string, Array<{
+  resolve: (url: string) => void;
+  reject: (error: Error) => void;
+}>>();
+let communitySignedUrlFlushScheduled = false;
+
+function getCommunitySignedUrl(storagePath: string): Promise<string> {
+  const cached = COMMUNITY_SIGNED_URL_CACHE.get(storagePath);
+  if (cached && cached.expiresAt > Date.now() + COMMUNITY_SIGNED_URL_CACHE_MARGIN_MS) {
+    return Promise.resolve(cached.url);
+  }
+
+  return new Promise((resolve, reject) => {
+    const waiters = COMMUNITY_SIGNED_URL_PENDING.get(storagePath) ?? [];
+    waiters.push({ resolve, reject });
+    COMMUNITY_SIGNED_URL_PENDING.set(storagePath, waiters);
+
+    if (communitySignedUrlFlushScheduled) return;
+    communitySignedUrlFlushScheduled = true;
+    void Promise.resolve().then(async () => {
+      communitySignedUrlFlushScheduled = false;
+      const batch = Array.from(COMMUNITY_SIGNED_URL_PENDING.entries());
+      COMMUNITY_SIGNED_URL_PENDING.clear();
+      if (!batch.length) return;
+
+      const paths = batch.map(([path]) => path);
+      try {
+        const { data, error } = await supabase.storage
+          .from("community-attachments")
+          .createSignedUrls(paths, COMMUNITY_SIGNED_URL_TTL_SECONDS);
+        if (error) throw error;
+
+        const results = new Map((data ?? []).map((item) => [
+          item.path ?? "",
+          item.error ? null : item.signedUrl
+        ]));
+
+        for (const [path, pending] of batch) {
+          const url = results.get(path);
+          if (typeof url === "string" && url.length > 0) {
+            COMMUNITY_SIGNED_URL_CACHE.set(path, {
+              url,
+              expiresAt: Date.now() + COMMUNITY_SIGNED_URL_TTL_SECONDS * 1000
+            });
+            pending.forEach((waiter) => waiter.resolve(url));
+          } else {
+            const failure = new Error("Signed attachment URL unavailable");
+            pending.forEach((waiter) => waiter.reject(failure));
+          }
+        }
+      } catch (cause) {
+        const failure = cause instanceof Error ? cause : new Error("Unable to load attachments");
+        batch.forEach(([, pending]) => pending.forEach((waiter) => waiter.reject(failure)));
+      }
+    });
+  });
+}
+
 function formatAttachmentSize(bytes: number) {
   if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + " Ko";
   return (bytes / (1024 * 1024)).toFixed(1) + " Mo";
@@ -458,12 +520,8 @@ function CommunityAudioPlayer({ storagePath, label, unavailableLabel }: { storag
     let cancelled = false;
     const loadSignedUrl = async () => {
       try {
-        const { data, error } = await supabase.storage
-          .from("community-attachments")
-          .createSignedUrl(storagePath, 60 * 60);
-        if (error) throw error;
-        if (!data?.signedUrl) throw new Error("Signed audio URL unavailable");
-        if (!cancelled) setSignedUrl(data.signedUrl);
+        const url = await getCommunitySignedUrl(storagePath);
+        if (!cancelled) setSignedUrl(url);
       } catch {
         if (!cancelled) setSignedUrl("");
       } finally {
@@ -522,7 +580,7 @@ function CommunityAudioPlayer({ storagePath, label, unavailableLabel }: { storag
             <audio
               ref={audioRef}
               src={signedUrl}
-              preload="auto"
+              preload="none"
               onLoadedMetadata={(event) => syncAudioDuration(event.currentTarget)}
               onDurationChange={(event) => syncAudioDuration(event.currentTarget)}
               onLoadedData={(event) => syncAudioDuration(event.currentTarget)}
@@ -596,12 +654,8 @@ function CommunityAttachmentPreview({
 
     const loadPreview = async () => {
       try {
-        const { data, error } = await supabase.storage
-          .from("community-attachments")
-          .createSignedUrl(attachment.storage_path, 15 * 60);
-        if (error) throw error;
-        if (!data?.signedUrl) throw new Error("Image preview unavailable");
-        if (!cancelled) setPreviewUrl(data.signedUrl);
+        const url = await getCommunitySignedUrl(attachment.storage_path);
+        if (!cancelled) setPreviewUrl(url);
       } catch {
         if (!cancelled) setPreviewUrl("");
       } finally {
@@ -1855,12 +1909,8 @@ export default function CommunityPage() {
 
   const openAttachment = async (storagePath: string) => {
     try {
-      const { data, error: urlError } = await supabase.storage
-        .from("community-attachments")
-        .createSignedUrl(storagePath, 60);
-      if (urlError) throw urlError;
-      if (!data?.signedUrl) throw new Error(t.error);
-      window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+      const signedUrl = await getCommunitySignedUrl(storagePath);
+      window.open(signedUrl, "_blank", "noopener,noreferrer");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t.error);
     } finally {
