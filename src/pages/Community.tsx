@@ -82,7 +82,7 @@ async function getCommunitySignedUrl(storagePath: string): Promise<string> {
       return data.signedUrl;
     } catch (cause) {
       lastError = cause instanceof Error ? cause : new Error("Unable to load attachment");
-      const statusCode = "statusCode" in (cause as object)
+      const statusCode = cause && typeof cause === "object" && "statusCode" in cause
         ? String((cause as { statusCode?: unknown }).statusCode ?? "")
         : "";
       const transient = statusCode.startsWith("5") || /522|502|503|504|timeout|gateway/i.test(lastError.message);
