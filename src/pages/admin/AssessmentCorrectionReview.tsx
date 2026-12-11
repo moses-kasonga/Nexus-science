@@ -17,6 +17,8 @@ type ProposedContent = {
   kind: string;
   max_score: number;
   due_date: string | null;
+  allow_multiple_choice?: boolean;
+  allow_written?: boolean;
   questions: ProposedQuestion[];
 };
 
@@ -29,6 +31,7 @@ type ContentRequest = {
   base_version_number: number;
   reason: string;
   change_summary: string;
+  base_content: ProposedContent;
   proposed_content: ProposedContent;
   pause_submissions: boolean;
   submissions_paused: boolean;
@@ -52,6 +55,36 @@ type ScoreRequest = {
   reviewer_note: string | null;
   created_at: string;
 };
+
+function VersionPreview({ heading, version, number }: { heading: string; version: ProposedContent; number: number }) {
+  return (
+    <div className="panel stack tight">
+      <strong>{heading} · V{number}: {version.title}</strong>
+      <p className="small-text">{version.kind} · Barème : {version.max_score} · Échéance : {version.due_date ?? "Aucune"}</p>
+      {version.description && <p className="muted small-text">{version.description}</p>}
+      {(version.questions ?? []).map((question, index) => (
+        <div className="panel tight" key={index}>
+          <p><strong>{index + 1}. {question.prompt}</strong></p>
+          <p className="muted small-text">{question.points} pt · {question.question_type === "written" ? "Réponse écrite" : "Choix multiples"}</p>
+          {question.question_type === "multiple_choice" && (
+            <ul className="small-text">
+              {(question.options ?? []).map((option, optionIndex) => (
+                <li key={optionIndex}>
+                  {option}
+                  {question.correct_option_indexes?.includes(optionIndex) ? " · Bonne réponse" : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+          {question.question_type === "written" && question.expected_text && (
+            <p className="small-text"><strong>Réponse attendue :</strong> {question.expected_text}</p>
+          )}
+          {question.explanation && <p className="muted small-text"><strong>Explication :</strong> {question.explanation}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const label: Record<string, string> = {
   pending: "En attente",
@@ -166,29 +199,17 @@ export default function AssessmentCorrectionReview() {
               </p>
               <p><strong>Motif :</strong> {request.reason}</p>
               <p><strong>Résumé :</strong> {request.change_summary}</p>
-              <div className="panel">
-                <strong>Version proposée : {proposed.title}</strong>
-                <p className="small-text">{proposed.kind} · Barème : {proposed.max_score} · {proposed.questions?.length ?? 0} question(s)</p>
-                {(proposed.questions ?? []).map((question, index) => (
-                  <div className="panel tight" key={index}>
-                    <p><strong>{index + 1}. {question.prompt}</strong></p>
-                    <p className="muted small-text">{question.points} pt · {question.question_type === "written" ? "Réponse écrite" : "Choix multiples"}</p>
-                    {question.question_type === "multiple_choice" && (
-                      <ul className="small-text">
-                        {(question.options ?? []).map((option, optionIndex) => (
-                          <li key={optionIndex}>
-                            {option}
-                            {question.correct_option_indexes?.includes(optionIndex) ? " · Bonne réponse" : ""}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {question.question_type === "written" && question.expected_text && (
-                      <p className="small-text"><strong>Réponse attendue :</strong> {question.expected_text}</p>
-                    )}
-                    {question.explanation && <p className="muted small-text"><strong>Explication :</strong> {question.explanation}</p>}
-                  </div>
-                ))}
+              <div className="grid-2">
+                <VersionPreview
+                  heading="Version publiée"
+                  version={request.base_content}
+                  number={request.base_version_number}
+                />
+                <VersionPreview
+                  heading="Version proposée"
+                  version={proposed}
+                  number={request.base_version_number + 1}
+                />
               </div>
               {request.reviewer_note && <p className="muted small-text">Dernière note : {request.reviewer_note}</p>}
               <label>Commentaire administratif
