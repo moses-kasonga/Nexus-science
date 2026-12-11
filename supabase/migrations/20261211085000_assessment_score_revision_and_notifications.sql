@@ -549,6 +549,108 @@ after insert or update of status
 on public.assessment_score_correction_requests
 for each row execute function private.notify_assessment_correction_request();
 
+create or replace function public.revise_assessment_score_correction_request(
+  p_request_id uuid,
+  p_reason text,
+  p_proposed_score numeric,
+  p_proposed_comment text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_request public.assessment_score_correction_requests%rowtype;
+  v_course_id uuid;
+  v_max_score numeric;
+  v_results_published boolean;
+  v_result public.assessment_results%rowtype;
+begin
+  if auth.uid() is null then
+    raise exception 'Connexion requise';
+  end if;
+
+  select * into v_request
+  from public.assessment_score_correction_requests r
+  where r.id = p_request_id
+  for update;
+
+  if not found then
+    raise exception 'Demande de révision de note introuvable.';
+  end if;
+
+  if v_request.requested_by <> auth.uid()
+     and not public.current_user_is_admin() then
+    raise exception 'Vous ne pouvez pas modifier cette demande.'
+      using errcode = '42501';
+  end if;
+
+  if v_request.status <> 'changes_requested' then
+    raise exception 'Cette demande ne nécessite pas de modification.';
+  end if;
+
+  select a.course_id, a.max_score, a.results_published
+  into v_course_id, v_max_score, v_results_published
+  from public.assessments a
+  where a.id = v_request.assessment_id
+    and a.published
+  for update;
+
+  if not found or not v_results_published then
+    raise exception 'Les résultats de cette évaluation ne sont plus publiés.';
+  end if;
+
+  if not (
+    public.current_user_is_admin()
+    or public.is_assigned_teacher(v_course_id)
+  ) then
+    raise exception 'Vous n’êtes plus autorisé à modifier cette demande.'
+      using errcode = '42501';
+  end if;
+
+  if nullif(pg_catalog.btrim(p_reason), '') is null
+     or pg_catalog.char_length(pg_catalog.btrim(p_reason)) not between 3 and 1000 then
+    raise exception 'Le motif doit contenir entre 3 et 1000 caractères.';
+  end if;
+
+  if p_proposed_score is null or p_proposed_score < 0 or p_proposed_score > v_max_score then
+    raise exception 'La note proposée doit être comprise entre 0 et %.', v_max_score;
+  end if;
+
+  if p_proposed_comment is not null
+     and pg_catalog.char_length(p_proposed_comment) > 1000 then
+    raise exception 'Le commentaire ne peut pas dépasser 1000 caractères.';
+  end if;
+
+  select * into v_result
+  from public.assessment_results ar
+  where ar.assessment_id = v_request.assessment_id
+    and ar.student_id = v_request.student_id
+  for update;
+
+  if not found then
+    raise exception 'Résultat de l’élève introuvable.';
+  end if;
+
+  update public.assessment_score_correction_requests
+  set reason = pg_catalog.btrim(p_reason),
+      base_score = v_result.score,
+      base_comment = v_result.comment,
+      base_version_id = v_result.assessment_version_id,
+      proposed_score = p_proposed_score,
+      proposed_comment = nullif(pg_catalog.btrim(p_proposed_comment), ''),
+      status = 'pending',
+      reviewed_by = null,
+      reviewer_note = null,
+      reviewed_at = null,
+      updated_at = now()
+  where id = p_request_id;
+end;
+$function$;
+
+grant select on public.assessment_result_revision_history to authenticated;
+
 revoke all on function public.request_assessment_score_correction(uuid, uuid, text, numeric, text)
   from public, anon;
 revoke all on function public.review_assessment_score_correction(uuid, text, text)
