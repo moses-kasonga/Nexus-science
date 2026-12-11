@@ -48,7 +48,7 @@ Example JSON body:
   ]
 }
 
-Limits: JSON body 32 KB; 1–12 messages; 4,000 characters per message; text only; final message must be from the user; output capped at 32,000 characters; upstream timeout 90 seconds. Supported interface languages: fr, en, pt, es.
+Limits: JSON body 32 KB; 1–12 messages; 4,000 characters per message; text only; final message must be from the user; output capped at 32,000 characters; upstream timeout 45 seconds (below the Vercel 60-second function limit). Supported interface languages: fr, en, pt, es.
 
 ## Response contract
 
@@ -73,5 +73,5 @@ The endpoint returns generic errors and does not forward raw upstream provider e
 ## Known limitations
 
 - No persistent shared transcript; each request supplies its bounded conversation history.
-- No MCP server, ChatGPT Action, OAuth delegation, tool execution, database writes, or autonomous actions yet.
+- No MCP server or OAuth delegation is implemented yet. The reviewed target architecture is documented in [chatgpt-oauth-security-design.md](./chatgpt-oauth-security-design.md). No tool execution, database writes, or autonomous actions are enabled.
 - This prototype depends on the existing MOÏSE route and quota RPC. It is not a claim that ChatGPT and MOÏSE are already connected.
