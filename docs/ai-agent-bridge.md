@@ -14,11 +14,12 @@ The bridge is read-only. It does not execute tools, access user records beyond s
 Configure these only in a non-production Vercel Preview environment after review:
 
 - NEXUS_AGENT_BRIDGE_TOKEN — random secret with at least 32 bytes of entropy. It is supplied in the x-nexus-agent-token header.
-- MOISE_PREVIEW_URL — existing MOÏSE service origin.
-- MOISE_VERCEL_PROTECTION_BYPASS_SECRET — existing server-side Vercel protection bypass secret.
-- SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (or the existing VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY values).
+- NEXUS_AGENT_BRIDGE_MOISE_URL — the dedicated MOÏSE STAGING origin.
+- NEXUS_AGENT_BRIDGE_MOISE_BYPASS_SECRET — the bypass secret for that STAGING deployment only.
+- NEXUS_AGENT_BRIDGE_SUPABASE_URL — the dedicated NEXUS STAGING Supabase URL.
+- NEXUS_AGENT_BRIDGE_SUPABASE_PUBLISHABLE_KEY — the publishable key for that same STAGING Supabase project.
 
-Never put these secrets in browser code, a public .env file, a prompt, or a Git commit. Do not configure a production secret during this prototype stage.
+All four endpoint values must refer to STAGING resources. Do not point them at production. The code deliberately does not fall back to the existing MOISE_PREVIEW_URL, production bypass secret, or general VITE Supabase variables. Never put secrets in browser code, a public .env file, a prompt, or a Git commit. Do not configure production values during this prototype stage.
 
 ## Authentication model
 
