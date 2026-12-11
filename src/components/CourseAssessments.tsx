@@ -7,7 +7,7 @@ type Item = { id: string; title: string; description: string | null; kind: strin
 type Question = { id: string; prompt: string; question_type: "multiple_choice" | "written"; points: number; position: number };
 type Option = { id: string; question_id: string; label: string; position: number };
 type Review = { question_id: string; prompt: string; question_type: "multiple_choice" | "written"; points: number; options: {id:string;label:string}[]; selected_option_ids: string[]; written_answer: string | null; points_awarded: number | null; teacher_feedback: string | null; correct_option_ids: string[]; expected_text: string | null; explanation: string | null };
-type Result = { assessment_id: string; score: number | null; comment: string | null };
+type Result = { assessment_id: string; score: number | null; comment: string | null; assessment_version_id: string; max_score: number };
 type Attempt = { id: string; assessment_id: string; status: "in_progress" | "submitted"; assessment_version_id: string };
 
 const text: Record<Language, Record<string,string>> = {
@@ -43,12 +43,55 @@ export default function CourseAssessments({ courseId, language }: { courseId: st
       if(list.error) throw list.error;
       const ids=(list.data??[]).map((x)=>x.id);
       const [own,tries]=ids.length ? await Promise.all([
-        supabase.from("assessment_results").select("assessment_id,score,comment").in("assessment_id",ids),
+        supabase.from("assessment_results").select("assessment_id,score,comment,assessment_version_id").in("assessment_id",ids),
         supabase.from("assessment_attempts").select("id,assessment_id,status,assessment_version_id").in("assessment_id",ids),
       ]) : [{data:[],error:null},{data:[],error:null}];
       if(own.error) throw own.error;
       if(tries.error) throw tries.error;
-      if(active){setItems((list.data??[]) as Item[]);setResults(new Map(((own.data??[]) as Result[]).map((x)=>[x.assessment_id,x])));setAttempts(new Map(((tries.data??[]) as Attempt[]).map((x)=>[x.assessment_id,x])));}
+
+      const resultRows=(own.data??[]) as Array<Omit<Result,"max_score">>;
+      const attemptRows=(tries.data??[]) as Attempt[];
+      const versionIds=[...new Set([
+        ...(list.data??[]).map((item)=>item.current_version_id),
+        ...resultRows.map((result)=>result.assessment_version_id),
+        ...attemptRows.map((attempt)=>attempt.assessment_version_id)
+      ].filter((id):id is string=>Boolean(id)))];
+      const versionRows=versionIds.length
+        ? await supabase.from("assessment_versions")
+            .select("id,title,description,max_score,due_date,allow_multiple_choice,allow_written")
+            .in("id",versionIds)
+        : {data:[],error:null};
+      if(versionRows.error) throw versionRows.error;
+
+      const versionsById=new Map((versionRows.data??[]).map((version)=>[version.id,version]));
+      const attemptsByAssessment=new Map(attemptRows.map((attempt)=>[attempt.assessment_id,attempt]));
+      const resultsByAssessment=new Map(resultRows.map((result)=>[result.assessment_id,{
+        ...result,
+        max_score:versionsById.get(result.assessment_version_id)?.max_score??0
+      }]));
+      const versionedItems=(list.data??[]).map((item)=>{
+        const attempt=attemptsByAssessment.get(item.id);
+        const pinnedVersion=attempt
+          ? versionsById.get(attempt.assessment_version_id)
+          : versionsById.get(item.current_version_id??"");
+        return pinnedVersion
+          ? {
+              ...item,
+              title:pinnedVersion.title,
+              description:pinnedVersion.description,
+              max_score:Number(pinnedVersion.max_score),
+              due_date:pinnedVersion.due_date,
+              allow_multiple_choice:pinnedVersion.allow_multiple_choice,
+              allow_written:pinnedVersion.allow_written
+            }
+          : item;
+      });
+
+      if(active){
+        setItems(versionedItems as Item[]);
+        setResults(resultsByAssessment as Map<string,Result>);
+        setAttempts(attemptsByAssessment);
+      }
     })().catch((cause)=>{if(active){setItems([]);setError(cause.message??"Impossible de charger les évaluations.");}});
     return ()=>{active=false;};
   },[courseId]);
@@ -193,7 +236,7 @@ export default function CourseAssessments({ courseId, language }: { courseId: st
             {item.due_date&&<p className="muted small-text">{t.due} {new Intl.DateTimeFormat(locale[language],{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(item.due_date+"T00:00:00Z"))}</p>}
             {item.description&&<p>{item.description}</p>}
             {item.results_published&&result?.score!==null&&result?.score!==undefined
-              ? <p><strong>{t.grade}: {result.score} {t.of} {item.max_score}</strong>{result.comment&&<span className="muted small-text"> · {t.comment}: {result.comment}</span>}</p>
+              ? <p><strong>{t.grade}: {result.score} {t.of} {result.max_score}</strong>{result.comment&&<span className="muted small-text"> · {t.comment}: {result.comment}</span>}</p>
               : <p className="muted small-text">{submitted?t.submitted:inProgress?t.inProgress:t.pending}</p>}
             {item.submissions_paused&&!submitted&&!inProgress&&<p className="notice" role="status">{t.paused}</p>}
             {!submitted&&(!item.submissions_paused||inProgress)&&<button className="btn primary small" type="button" disabled={busy} onClick={()=>void openAssessment(item)}>{inProgress?t.resume:t.start}</button>}
