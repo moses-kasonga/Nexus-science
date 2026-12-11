@@ -123,16 +123,8 @@ export default function AdminCourses({ adminId }: { adminId: string }) {
     try { await action(); await reload(); } catch (cause) { setError(errorText(cause)); } finally { setBusy(false); }
   }
 
-  function promptTeacherReason(): string | null {
-    const value = window.prompt(t.teacherChangeReason);
-    if (value === null) return null;
-    const reason = value.trim();
-    if (reason.length < 3 || reason.length > 1000) {
-      setError(t.teacherReasonInvalid);
-      return null;
-    }
-    return reason;
-  }
+  const assignmentReason = "Affectation administrative de l’enseignant à cette formation.";
+  const removalReason = "Retrait administratif de l’enseignant de cette formation.";
 
   const teachers = people.filter((person) => person.role === "teacher");
   const byId = new Map(people.map((person) => [person.id, person]));
@@ -199,11 +191,11 @@ export default function AdminCourses({ adminId }: { adminId: string }) {
               <ul className="stack tight">
                 {assigned.length === 0 && <li className="muted">{t.noTeachers}</li>}
                 {assigned.map((id) => (
-                  <li key={id} className="row between"><span>{personName(byId.get(id))}</span><button className="btn small" disabled={busy} onClick={() => { const reason = promptTeacherReason(); if (reason) void run(() => unassignTeacher(course.id, id, reason)); }}>{t.removeTeacher}</button></li>
+                  <li key={id} className="row between"><span>{personName(byId.get(id))}</span><button className="btn small" disabled={busy} onClick={() => void run(() => unassignTeacher(course.id, id, removalReason))}>{t.removeTeacher}</button></li>
                 ))}
               </ul>
               {available.length > 0
-                ? <form className="inline-form" onSubmit={(event) => { event.preventDefault(); const value = String(new FormData(event.currentTarget).get("teacher") ?? ""); if (value) { const reason = promptTeacherReason(); if (reason) void run(() => assignTeacher(course.id, value, reason)); } }}>
+                ? <form className="inline-form" onSubmit={(event) => { event.preventDefault(); const value = String(new FormData(event.currentTarget).get("teacher") ?? ""); if (value) void run(() => assignTeacher(course.id, value, assignmentReason)); }}>
                     <label>{t.assign}<select name="teacher" defaultValue="">{<option value="" disabled>{t.choose}</option>}{available.map((teacher) => <option key={teacher.id} value={teacher.id}>{personName(teacher)}</option>)}</select></label>
                     <button className="btn small" type="submit" disabled={busy}>{t.assignButton}</button>
                   </form>
