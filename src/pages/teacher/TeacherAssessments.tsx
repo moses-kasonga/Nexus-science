@@ -8,7 +8,7 @@ import AssessmentCorrectionNotifications from "../../components/AssessmentCorrec
 
 export type RosterStudent = { id: string; name: string; email: string; status: string };
 type Assessment = { id: string; title: string; description: string | null; kind: "quiz" | "devoir" | "examen"; max_score: number; due_date: string | null; published: boolean; results_published: boolean; allow_multiple_choice: boolean; allow_written: boolean; current_version_id: string | null; submissions_paused: boolean };
-type Result = { student_id: string; score: number | null; comment: string | null };
+type Result = { student_id: string; score: number | null; comment: string | null; assessment_version_id: string };
 type Draft = { score: string; comment: string };
 type AnswerRow = { id: string; attempt_id: string; question_id: string; selected_option_ids: string[]; written_answer: string | null; points_awarded: number | null; teacher_feedback: string | null };
 type AnswerQuestion = { id: string; version_id: string; prompt: string; question_type: "multiple_choice" | "written"; points: number };
@@ -32,6 +32,7 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
   const [grading, setGrading] = useState<Assessment | null>(null);
   const [questionsFor, setQuestionsFor] = useState<Assessment | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [resultMaxScores, setResultMaxScores] = useState<Record<string, number>>({});
   const [studentAnswers, setStudentAnswers] = useState<StudentAnswer[]>([]);
   const [answerGrades, setAnswerGrades] = useState<Record<string, { score: string; feedback: string }>>({});
   const [busy, setBusy] = useState(false);
@@ -97,13 +98,21 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
   async function openGrading(item: Assessment) {
     setGrading(item); setError(""); setNotice("");
     const [resultRows, attemptRows] = await Promise.all([
-      supabase.from("assessment_results").select("student_id, score, comment").eq("assessment_id", item.id),
+      supabase.from("assessment_results").select("student_id, score, comment, assessment_version_id").eq("assessment_id", item.id),
       supabase.from("assessment_attempts").select("id, student_id, assessment_version_id, status").eq("assessment_id", item.id).eq("status", "submitted"),
     ]);
     if (resultRows.error || attemptRows.error) { setError(resultRows.error?.message ?? attemptRows.error?.message ?? "Erreur"); return; }
     const next: Record<string, Draft> = {};
-    for (const row of (resultRows.data ?? []) as Result[]) next[row.student_id] = { score: row.score === null ? "" : String(row.score), comment: row.comment ?? "" };
+    const results = (resultRows.data ?? []) as Result[];
+    for (const row of results) next[row.student_id] = { score: row.score === null ? "" : String(row.score), comment: row.comment ?? "" };
     setDrafts(next);
+    const versionIds = [...new Set(results.map((row) => row.assessment_version_id))];
+    const versionRows = versionIds.length
+      ? await supabase.from("assessment_versions").select("id,max_score").in("id", versionIds)
+      : { data: [], error: null };
+    if (versionRows.error) { setError(versionRows.error.message); return; }
+    const maxByVersion = new Map((versionRows.data ?? []).map((version) => [version.id, Number(version.max_score)]));
+    setResultMaxScores(Object.fromEntries(results.map((row) => [row.student_id, maxByVersion.get(row.assessment_version_id) ?? item.max_score])));
     const attempts = attemptRows.data ?? [];
     if (attempts.length) {
       const attemptIds = attempts.map((row) => row.id as string);
@@ -147,7 +156,8 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
     const draft = drafts[student.id] ?? { score: "", comment: "" };
     const raw = draft.score.trim().replace(",", ".");
     const score = raw === "" ? null : Number(raw);
-    if (score !== null && (!Number.isFinite(score) || score < 0 || score > item.max_score)) { setError(format(t.gradeRange, { name: student.name, max: String(item.max_score) })); return; }
+    const studentMaxScore = resultMaxScores[student.id] ?? item.max_score;
+    if (score !== null && (!Number.isFinite(score) || score < 0 || score > studentMaxScore)) { setError(format(t.gradeRange, { name: student.name, max: String(studentMaxScore) })); return; }
     setBusy(true); setError(""); setNotice("");
     const { error: failure } = await supabase.rpc("save_assessment_result", { p_assessment_id: item.id, p_student_id: student.id, p_score: score, p_comment: draft.comment });
     setBusy(false);
@@ -245,7 +255,7 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
                     </div>
                   ))}
                   <div className="inline-form">
-                    <label>{t.grade}<input disabled={grading.results_published} inputMode="decimal" value={draft.score} onChange={(event) => update({ score: event.target.value })} placeholder={`/ ${grading.max_score}`} /></label>
+                    <label>{t.grade}<input disabled={grading.results_published} inputMode="decimal" value={draft.score} onChange={(event) => update({ score: event.target.value })} placeholder={`/ ${resultMaxScores[student.id] ?? grading.max_score}`} /></label>
                     <label>{t.comment}<input disabled={grading.results_published} value={draft.comment} maxLength={1000} onChange={(event) => update({ comment: event.target.value })} /></label>
                     <button className="btn small primary" type="button" disabled={busy || grading.results_published} onClick={() => void saveGrade(grading, student)}>{t.save}</button>
                   </div>
