@@ -24,6 +24,7 @@ export default function CourseAssessments({ courseId, language }: { courseId: st
   const [attempts,setAttempts] = useState<Map<string,Attempt>>(new Map());
   const [savingDraft,setSavingDraft] = useState(false);
   const draftQueue = useRef<Promise<void>>(Promise.resolve());
+  const draftTimer = useRef<number | null>(null);
   const [opened,setOpened] = useState<string | null>(null);
   const [questions,setQuestions] = useState<Question[]>([]);
   const [options,setOptions] = useState<Option[]>([]);
@@ -130,8 +131,10 @@ export default function CourseAssessments({ courseId, language }: { courseId: st
 
   async function submit(item:Item) {
     if(!window.confirm(t.confirm)) return;
+    if(draftTimer.current!==null){window.clearTimeout(draftTimer.current);draftTimer.current=null;}
     setBusy(true);setError("");setNotice("");
     try {
+      await draftQueue.current;
       const payload=questions.map((q)=>({question_id:q.id,selected_option_ids:answers[q.id]?.selected_option_ids??[],written_answer:answers[q.id]?.written_answer??""}));
       const {error:failure}=await supabase.rpc("submit_assessment_answers",{p_assessment_id:item.id,p_answers:payload});
       if(failure) throw failure;
@@ -162,10 +165,13 @@ export default function CourseAssessments({ courseId, language }: { courseId: st
     if (!opened) return;
     const attempt = attempts.get(opened);
     if (!attempt || attempt.status !== "in_progress") return;
-    const timer = window.setTimeout(() => {
+    draftTimer.current = window.setTimeout(() => {
+      draftTimer.current = null;
       void persistDraft(opened, answers);
     }, 900);
-    return () => window.clearTimeout(timer);
+    return () => {
+      if(draftTimer.current!==null){window.clearTimeout(draftTimer.current);draftTimer.current=null;}
+    };
   }, [answers, opened, attempts]);
 
   if(items===null) return null;
