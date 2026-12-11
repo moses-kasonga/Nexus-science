@@ -438,16 +438,25 @@ export default function AssessmentCorrectionPanel({
     setError("");
     setNotice("");
     try {
-      const { error: failure } = await supabase.rpc("request_assessment_correction", {
-        p_assessment_id: assessment.id,
-        p_reason: reason.trim(),
-        p_change_summary: changeSummary.trim(),
-        p_proposed_content: payload,
-        p_pause_submissions: pauseSubmissions
-      });
-      if (failure) throw failure;
+      const result = editingRequestId
+        ? await supabase.rpc("revise_assessment_correction_request", {
+            p_request_id: editingRequestId,
+            p_reason: reason.trim(),
+            p_change_summary: changeSummary.trim(),
+            p_proposed_content: payload,
+            p_pause_submissions: pauseSubmissions
+          })
+        : await supabase.rpc("request_assessment_correction", {
+            p_assessment_id: assessment.id,
+            p_reason: reason.trim(),
+            p_change_summary: changeSummary.trim(),
+            p_proposed_content: payload,
+            p_pause_submissions: pauseSubmissions
+          });
+      if (result.error) throw result.error;
       setNotice(t.success);
       setShowContentForm(false);
+      setEditingRequestId(null);
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t.error);
@@ -468,16 +477,24 @@ export default function AssessmentCorrectionPanel({
     setError("");
     setNotice("");
     try {
-      const { error: failure } = await supabase.rpc("request_assessment_score_correction", {
-        p_assessment_id: assessment.id,
-        p_student_id: scoreStudentId,
-        p_reason: scoreReason.trim(),
-        p_proposed_score: parsedScore,
-        p_proposed_comment: proposedComment.trim() || null
-      });
-      if (failure) throw failure;
+      const result = editingScoreRequestId
+        ? await supabase.rpc("revise_assessment_score_correction_request", {
+            p_request_id: editingScoreRequestId,
+            p_reason: scoreReason.trim(),
+            p_proposed_score: parsedScore,
+            p_proposed_comment: proposedComment.trim() || null
+          })
+        : await supabase.rpc("request_assessment_score_correction", {
+            p_assessment_id: assessment.id,
+            p_student_id: scoreStudentId,
+            p_reason: scoreReason.trim(),
+            p_proposed_score: parsedScore,
+            p_proposed_comment: proposedComment.trim() || null
+          });
+      if (result.error) throw result.error;
       setNotice(t.success);
       setScoreStudentId("");
+      setEditingScoreRequestId(null);
       setScoreReason("");
       setProposedScore("");
       setProposedComment("");
@@ -501,14 +518,17 @@ export default function AssessmentCorrectionPanel({
           <div>
             <h4>{t.title}</h4>
             <p className="muted small-text">{t.intro}</p>
-            <button
-              className="btn small"
-              type="button"
-              disabled={busy || loadingSnapshot}
-              onClick={() => void loadSnapshot()}
-            >
-              {loadingSnapshot ? t.loading : t.report}
-            </button>
+            {!requests.some((request) => request.status === "pending" || request.status === "changes_requested") && (
+              <button
+                className="btn small"
+                type="button"
+                disabled={busy || loadingSnapshot}
+                onClick={() => void loadSnapshot()}
+              >
+                {loadingSnapshot ? t.loading : t.report}
+              </button>
+            )}
+            {requests.some((request) => request.status === "pending") && <p className="notice small-text">{t.inReview}</p>}
           </div>
 
           {showContentForm && (
@@ -626,6 +646,32 @@ export default function AssessmentCorrectionPanel({
                 </div>
                 <p className="small-text">{request.change_summary}</p>
                 {request.reviewer_note && <p className="muted small-text">{request.reviewer_note}</p>}
+                {request.status === "changes_requested" && (
+                  <button className="btn small" type="button" onClick={() => {
+                    const proposed = request.proposed_content;
+                    setTitle(proposed.title);
+                    setDescription(proposed.description ?? "");
+                    setKind(proposed.kind);
+                    setMaxScore(String(proposed.max_score));
+                    setDueDate(proposed.due_date ?? "");
+                    setAllowMultipleChoice(proposed.allow_multiple_choice);
+                    setAllowWritten(proposed.allow_written);
+                    setQuestions((proposed.questions ?? []).map((question) => ({
+                      prompt: question.prompt,
+                      question_type: question.question_type,
+                      points: String(question.points),
+                      options: question.options ?? [],
+                      correct_option_indexes: question.correct_option_indexes ?? [],
+                      expected_text: question.expected_text ?? "",
+                      explanation: question.explanation ?? ""
+                    })));
+                    setReason(request.reason);
+                    setChangeSummary(request.change_summary);
+                    setPauseSubmissions(request.pause_submissions);
+                    setEditingRequestId(request.id);
+                    setShowContentForm(true);
+                  }}>{t.resume}</button>
+                )}
               </article>
             ))}
           </div>
@@ -655,14 +701,20 @@ export default function AssessmentCorrectionPanel({
                     </div>
                   </form>
                 ) : (
-                  <button className="btn small" type="button" onClick={() => {
-                    setScoreStudentId(result.student_id);
-                    setProposedScore(result.score === null ? "" : String(result.score));
-                    setProposedComment(result.comment ?? "");
-                  }}>
-                    {t.scoreRequest}
-                  </button>
+                  !scoreRequests.some((request) => request.student_id === result.student_id && request.status === "pending") && (
+                    <button className="btn small" type="button" onClick={() => {
+                      const revision = scoreRequests.find((request) => request.student_id === result.student_id && request.status === "changes_requested");
+                      setScoreStudentId(result.student_id);
+                      setEditingScoreRequestId(revision?.id ?? null);
+                      setScoreReason(revision?.reason ?? "");
+                      setProposedScore(revision ? String(revision.proposed_score) : result.score === null ? "" : String(result.score));
+                      setProposedComment(revision?.proposed_comment ?? result.comment ?? "");
+                    }}>
+                      {scoreRequests.some((request) => request.student_id === result.student_id && request.status === "changes_requested") ? t.resume : t.scoreRequest}
+                    </button>
+                  )
                 )}
+                {scoreRequests.some((request) => request.student_id === result.student_id && request.status === "pending") && <p className="muted small-text">{t.inReview}</p>}
               </article>
             );
           })}
