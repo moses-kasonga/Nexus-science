@@ -6,6 +6,9 @@ type ProposedQuestion = {
   question_type: "multiple_choice" | "written";
   points: number;
   options?: string[];
+  correct_option_indexes?: number[];
+  expected_text?: string | null;
+  explanation?: string | null;
 };
 
 type ProposedContent = {
@@ -166,12 +169,26 @@ export default function AssessmentCorrectionReview() {
               <div className="panel">
                 <strong>Version proposée : {proposed.title}</strong>
                 <p className="small-text">{proposed.kind} · Barème : {proposed.max_score} · {proposed.questions?.length ?? 0} question(s)</p>
-                {(proposed.questions ?? []).slice(0, 5).map((question, index) => (
-                  <p className="small-text" key={index}>
-                    {index + 1}. {question.prompt} — {question.points} pt ({question.question_type === "written" ? "écrit" : "choix multiples"})
-                  </p>
+                {(proposed.questions ?? []).map((question, index) => (
+                  <div className="panel tight" key={index}>
+                    <p><strong>{index + 1}. {question.prompt}</strong></p>
+                    <p className="muted small-text">{question.points} pt · {question.question_type === "written" ? "Réponse écrite" : "Choix multiples"}</p>
+                    {question.question_type === "multiple_choice" && (
+                      <ul className="small-text">
+                        {(question.options ?? []).map((option, optionIndex) => (
+                          <li key={optionIndex}>
+                            {option}
+                            {question.correct_option_indexes?.includes(optionIndex) ? " · Bonne réponse" : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {question.question_type === "written" && question.expected_text && (
+                      <p className="small-text"><strong>Réponse attendue :</strong> {question.expected_text}</p>
+                    )}
+                    {question.explanation && <p className="muted small-text"><strong>Explication :</strong> {question.explanation}</p>}
+                  </div>
                 ))}
-                {(proposed.questions?.length ?? 0) > 5 && <p className="muted small-text">Aperçu limité aux cinq premières questions.</p>}
               </div>
               {request.reviewer_note && <p className="muted small-text">Dernière note : {request.reviewer_note}</p>}
               <label>Commentaire administratif
