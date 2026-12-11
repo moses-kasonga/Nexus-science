@@ -10,7 +10,7 @@ const MAX_BODY_BYTES = 32 * 1024;
 const MAX_MESSAGES = 12;
 const MAX_MESSAGE_CHARS = 4_000;
 const MAX_RESPONSE_CHARS = 32_000;
-const UPSTREAM_TIMEOUT_MS = 90_000;
+const UPSTREAM_TIMEOUT_MS = 45_000; // Vercel route maxDuration is 60 seconds.
 
 function sendJson(res, status, payload, extraHeaders = {}) {
   res.statusCode = status;
