@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "../../lib/supabase";
+import { useLanguage } from "../../lib/i18n";
 
 type CorrectionAssessment = {
   id: string;
@@ -7,6 +8,7 @@ type CorrectionAssessment = {
   published: boolean;
   results_published: boolean;
   max_score: number;
+  submissions_paused: boolean;
 };
 
 type RosterStudent = { id: string; name: string; email: string; status: string };
@@ -25,6 +27,26 @@ type CorrectionRequest = {
   status: string;
   reason: string;
   change_summary: string;
+  proposed_content: {
+    title: string;
+    description: string | null;
+    kind: "quiz" | "devoir" | "examen";
+    max_score: number;
+    due_date: string | null;
+    allow_multiple_choice: boolean;
+    allow_written: boolean;
+    questions: Array<{
+      prompt: string;
+      question_type: "multiple_choice" | "written";
+      points: number;
+      options?: string[];
+      correct_option_indexes?: number[];
+      expected_text?: string | null;
+      explanation?: string | null;
+      position?: number;
+    }>;
+  };
+  pause_submissions: boolean;
   reviewer_note: string | null;
   base_version_number: number;
   created_at: string;
@@ -37,6 +59,7 @@ type ScoreCorrectionRequest = {
   student_last_name: string | null;
   base_score: number | null;
   proposed_score: number;
+  proposed_comment: string | null;
   reason: string;
   status: string;
   reviewer_note: string | null;
@@ -86,7 +109,9 @@ const copy = {
     loading: "Chargement…",
     success: "Demande envoyée. L'administration a été notifiée.",
     error: "Une erreur est survenue.",
-    none: "Aucune demande."
+    none: "Aucune demande.",
+    resume: "Reprendre et modifier",
+    inReview: "Une demande est déjà en cours d’examen."
   },
   en: {
     title: "Correction after publication",
@@ -129,7 +154,9 @@ const copy = {
     loading: "Loading…",
     success: "Request sent. The administration has been notified.",
     error: "An error occurred.",
-    none: "No requests."
+    none: "No requests.",
+    resume: "Resume and edit",
+    inReview: "A request is already under review."
   },
   pt: {
     title: "Correção após publicação",
@@ -172,7 +199,9 @@ const copy = {
     loading: "A carregar…",
     success: "Pedido enviado. A administração foi notificada.",
     error: "Ocorreu um erro.",
-    none: "Não existem pedidos."
+    none: "Não existem pedidos.",
+    resume: "Retomar e editar",
+    inReview: "Já existe um pedido em análise."
   },
   es: {
     title: "Corrección después de la publicación",
@@ -215,7 +244,9 @@ const copy = {
     loading: "Cargando…",
     success: "Solicitud enviada. La administración ha sido notificada.",
     error: "Se ha producido un error.",
-    none: "No hay solicitudes."
+    none: "No hay solicitudes.",
+    resume: "Reanudar y editar",
+    inReview: "Ya hay una solicitud en revisión."
   }
 };
 
@@ -230,10 +261,11 @@ export default function AssessmentCorrectionPanel({
   assessment: CorrectionAssessment;
   students: RosterStudent[];
 }) {
-  const [language, setLanguage] = useState<keyof typeof copy>("fr");
-  const t = copy[language];
+  const language = useLanguage() as keyof typeof copy;
+  const t = copy[language] ?? copy.fr;
 
   const [showContentForm, setShowContentForm] = useState(false);
+  const [editingRequestId, setEditingRequestId] = useState<string | null>(null);
   const [loadingSnapshot, setLoadingSnapshot] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -255,14 +287,10 @@ export default function AssessmentCorrectionPanel({
   const [scoreRequests, setScoreRequests] = useState<ScoreCorrectionRequest[]>([]);
   const [results, setResults] = useState<ResultRow[]>([]);
   const [scoreStudentId, setScoreStudentId] = useState("");
+  const [editingScoreRequestId, setEditingScoreRequestId] = useState<string | null>(null);
   const [scoreReason, setScoreReason] = useState("");
   const [proposedScore, setProposedScore] = useState("");
   const [proposedComment, setProposedComment] = useState("");
-
-  useEffect(() => {
-    const preferred = document.documentElement.lang?.slice(0, 2) as keyof typeof copy;
-    if (preferred in copy) setLanguage(preferred);
-  }, []);
 
   async function refresh() {
     try {
@@ -363,6 +391,7 @@ export default function AssessmentCorrectionPanel({
       setReason("");
       setChangeSummary("");
       setPauseSubmissions(true);
+      setEditingRequestId(null);
       setShowContentForm(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t.error);
