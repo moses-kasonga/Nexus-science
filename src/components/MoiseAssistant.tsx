@@ -26,6 +26,202 @@ const copy = {
   es: { quota: "Has alcanzado el límite de mensajes de hoy. Inténtalo de nuevo mañana.", session: "Tu sesión ha caducado. Vuelve a iniciar sesión.", title: "MOÏSE", subtitle: "Tu asistente inteligente en NEXUS SCIENCE", placeholder: "Haz una pregunta a MOÏSE…", send: "Enviar", newChat: "Nueva conversación", welcome: "¡Hola! Soy MOÏSE. ¿Cómo puedo ayudarte hoy?", student: "Puedo ayudarte a comprender las lecciones, repasar y resolver ejercicios.", teacher: "Puedo ayudarte a preparar lecciones, ejercicios y evaluaciones.", admin: "Puedo ayudarte a analizar y documentar la plataforma.", offline: "El servicio MOÏSE no está disponible temporalmente.", login: "Inicia sesión para utilizar MOÏSE.", sending: "MOÏSE está pensando…", error: "No se pudo enviar el mensaje. Inténtalo de nuevo.", limit: "Tu mensaje es demasiado largo.", attach: "Adjuntar PDF o imagen", removeFile: "Quitar archivo", fileType: "Formato no compatible. Usa PDF o imagen.", fileLimit: "El archivo no debe superar 2 MB." },
 };
 
+
+function formatLatexMath(source: string): string {
+  const superscript: Record<string, string> = {
+    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
+    "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+    "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
+    "n": "ⁿ", "i": "ⁱ"
+  };
+  const subscript: Record<string, string> = {
+    "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
+    "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
+    "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎",
+    "a": "ₐ", "e": "ₑ", "i": "ᵢ", "o": "ₒ", "r": "ᵣ",
+    "u": "ᵤ", "v": "ᵥ", "x": "ₓ"
+  };
+  const symbols: Record<string, string> = {
+    times: "×", cdot: "·", div: "÷", pm: "±", le: "≤", leq: "≤",
+    ge: "≥", geq: "≥", neq: "≠", approx: "≈", pi: "π",
+    alpha: "α", beta: "β", gamma: "γ", theta: "θ", Delta: "Δ",
+    sum: "∑", int: "∫", infty: "∞", to: "→", rightarrow: "→",
+    leftarrow: "←", degree: "°"
+  };
+
+  const value = source.trim()
+    .replace(/\\text\{([^{}]*)\}/g, "$1")
+    .replace(/\\mathrm\{([^{}]*)\}/g, "$1")
+    .replace(/\\mathbf\{([^{}]*)\}/g, "$1")
+    .replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, "($1)/($2)")
+    .replace(/\\sqrt\s*\{([^{}]+)\}/g, "√($1)")
+    .replace(/\^\{([^{}]+)\}/g, (_match, group: string) =>
+      Array.from(group).map((character) => superscript[character] ?? character).join("")
+    )
+    .replace(/_\{([^{}]+)\}/g, (_match, group: string) =>
+      Array.from(group).map((character) => subscript[character] ?? character).join("")
+    )
+    .replace(/\\([A-Za-z]+)/g, (_match, command: string) => symbols[command] ?? command)
+    .replace(/[{}]/g, "")
+    .replace(/\s+/g, " ");
+
+  return value.trim();
+}
+
+function renderInlineMarkdown(value: string): ReactNode[] {
+  const tokenPattern = /(\x60[^\x60]+\x60|\*\*\*[^*]+?\*\*\*|\*\*[^*]+?\*\*|~~[^~]+?~~|\*[^*\n]+?\*|_[^_\n]+?_|\\\([^\n]+?\\\)|\$[^$\n]+\$|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
+  return value.split(tokenPattern).filter(Boolean).map((part, index) => {
+    if (part.startsWith("\\(") && part.endsWith("\\)")) {
+      const expression = part.slice(2, -2);
+      return <span key={index} className="moise-math-inline" role="math" aria-label={expression}>{formatLatexMath(expression)}</span>;
+    }
+    if (part.startsWith("$") && part.endsWith("$")) {
+      const expression = part.slice(1, -1);
+      return <span key={index} className="moise-math-inline" role="math" aria-label={expression}>{formatLatexMath(expression)}</span>;
+    }
+    if (part.startsWith("\x60") && part.endsWith("\x60")) {
+      return <code key={index} className="moise-inline-code">{part.slice(1, -1)}</code>;
+    }
+    if (part.startsWith("***") && part.endsWith("***")) {
+      return <strong key={index}><em>{renderInlineMarkdown(part.slice(3, -3))}</em></strong>;
+    }
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return <strong key={index}>{renderInlineMarkdown(part.slice(2, -2))}</strong>;
+    }
+    if (part.startsWith("~~") && part.endsWith("~~")) {
+      return <del key={index}>{renderInlineMarkdown(part.slice(2, -2))}</del>;
+    }
+    if (part.startsWith("*") && part.endsWith("*")) {
+      return <em key={index}>{renderInlineMarkdown(part.slice(1, -1))}</em>;
+    }
+    if (part.startsWith("_") && part.endsWith("_")) {
+      return <em key={index}>{renderInlineMarkdown(part.slice(1, -1))}</em>;
+    }
+    const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
+    if (link) return <a key={index} href={link[2]} target="_blank" rel="noopener noreferrer">{link[1]}</a>;
+    return part;
+  });
+}
+
+function MessageMarkdown({ content }: { content: string }) {
+  const blocks: ReactNode[] = [];
+  const lines = content.replace(/\r/g, "").split("\n");
+  let paragraph: string[] = [];
+  let listItems: string[] = [];
+  let listType: "ul" | "ol" | null = null;
+  let codeLines: string[] = [];
+  let inCode = false;
+  let mathLines: string[] = [];
+  let mathDelimiter: "$$" | "\\[" | null = null;
+
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    blocks.push(<p key={blocks.length}>{paragraph.map((line, index) => <span key={index}>{index > 0 && <br />}{renderInlineMarkdown(line)}</span>)}</p>);
+    paragraph = [];
+  };
+  const flushList = () => {
+    if (!listItems.length || !listType) return;
+    const items = listItems.map((item, index) => <li key={index}>{renderInlineMarkdown(item)}</li>);
+    blocks.push(listType === "ol"
+      ? <ol key={blocks.length}>{items}</ol>
+      : <ul key={blocks.length}>{items}</ul>);
+    listItems = [];
+    listType = null;
+  };
+  const flushCode = () => {
+    if (!inCode) return;
+    blocks.push(<pre key={blocks.length}><code>{codeLines.join("\n")}</code></pre>);
+    codeLines = [];
+    inCode = false;
+  };
+  const pushMath = (expression: string) => {
+    const formatted = formatLatexMath(expression);
+    blocks.push(<div key={blocks.length} className="moise-math-block" role="math" aria-label={expression}>{formatted}</div>);
+  };
+
+  lines.forEach((line) => {
+    const trimmed = line.trim();
+
+    if (mathDelimiter) {
+      const closing = mathDelimiter === "$$" ? "$$" : "\\]";
+      const closingIndex = trimmed.indexOf(closing);
+      if (closingIndex >= 0) {
+        mathLines.push(trimmed.slice(0, closingIndex));
+        pushMath(mathLines.join(" "));
+        mathLines = [];
+        mathDelimiter = null;
+      } else {
+        mathLines.push(line);
+      }
+      return;
+    }
+
+    if (inCode) {
+      if (/^\x60{3,}\s*$/.test(trimmed)) flushCode();
+      else codeLines.push(line);
+      return;
+    }
+
+    const displayStart = trimmed.startsWith("$$") ? "$$" : trimmed.startsWith("\\[") ? "\\[" : null;
+    if (displayStart) {
+      flushParagraph();
+      flushList();
+      flushCode();
+      const closing = displayStart === "$$" ? "$$" : "\\]";
+      const remainder = trimmed.slice(2);
+      const closingIndex = remainder.indexOf(closing);
+      if (closingIndex >= 0) {
+        pushMath(remainder.slice(0, closingIndex));
+      } else {
+        mathDelimiter = displayStart;
+        if (remainder.trim()) mathLines.push(remainder);
+      }
+      return;
+    }
+
+    if (!trimmed) { flushParagraph(); flushList(); return; }
+    if (/^\x60{3,}(?:[A-Za-z0-9_-]+)?$/.test(trimmed)) {
+      flushParagraph(); flushList(); inCode = true; return;
+    }
+    if (/^#{1,4}\s*[*_~]*$/.test(trimmed)) return;
+    const heading = trimmed.match(/^(#{1,4})\s*(.+)$/);
+    if (heading) {
+      flushParagraph(); flushList();
+      const level = heading[1].length;
+      const Tag = level === 1 ? "h2" : level === 2 ? "h3" : "h4";
+      blocks.push(<Tag key={blocks.length}>{renderInlineMarkdown(heading[2].trim())}</Tag>);
+      return;
+    }
+    if (/^(---+|\*\*\*+|___+)$/.test(trimmed)) {
+      flushParagraph(); flushList(); blocks.push(<hr key={blocks.length} />); return;
+    }
+    const numbered = trimmed.match(/^(\d+)[.)]\s+(.+)$/);
+    const bulleted = trimmed.match(/^[-*•]\s+(.+)$/);
+    if (numbered || bulleted) {
+      flushParagraph();
+      const nextType = numbered ? "ol" : "ul";
+      if (listType && listType !== nextType) flushList();
+      listType = nextType;
+      listItems.push((numbered || bulleted)![numbered ? 2 : 1]);
+      return;
+    }
+    flushList();
+    const quote = trimmed.match(/^>\s?(.*)$/);
+    if (quote) {
+      flushParagraph();
+      blocks.push(<blockquote key={blocks.length}>{renderInlineMarkdown(quote[1])}</blockquote>);
+      return;
+    }
+    paragraph.push(trimmed);
+  });
+
+  flushParagraph();
+  flushList();
+  flushCode();
+  if (mathDelimiter && mathLines.length) pushMath(mathLines.join(" "));
+  return <div className="moise-markdown">{blocks}</div>;
+}
+
 export default function MoiseAssistant({ role, accessToken }: { role: Role; accessToken: string }) {
   const language = useLanguage();
   const t = copy[language];
@@ -148,7 +344,7 @@ export default function MoiseAssistant({ role, accessToken }: { role: Role; acce
       <div className="moise-assistant-intro"><strong>{roleDescription}</strong></div>
       <div className="moise-message-list" aria-live="polite">
         {messages.length === 0 && <div className="moise-welcome"><strong>{t.welcome}</strong><p>{roleDescription}</p></div>}
-        {messages.map((message) => <article className={"moise-message " + message.role} key={message.id}><span>{message.role === "user" ? "Vous" : "MOÏSE"}</span>{message.attachment && <small className="moise-message-attachment">📎 {message.attachment.name}</small>}<p>{message.content || (sending && message.role === "assistant" ? t.sending : "")}</p></article>)}
+        {messages.map((message) => <article className={"moise-message " + message.role} key={message.id}><span>{message.role === "user" ? "Vous" : "MOÏSE"}</span>{message.attachment && <small className="moise-message-attachment">📎 {message.attachment.name}</small>}{message.role === "assistant" ? <MessageMarkdown content={message.content || (sending ? t.sending : "")} /> : <p>{message.content}</p>}</article>)}
         <div ref={bottomRef} />
       </div>
       {connected === false && <p className="moise-assistant-error" role="status">{t.offline}</p>}
