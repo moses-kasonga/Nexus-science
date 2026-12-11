@@ -55,7 +55,7 @@ begin
   v_old := '  v_assessment public.assessments%rowtype;';
   v_new := v_old || E'\n  v_version public.assessment_versions%rowtype;';
 
-  if pg_catalog.position(v_old in v_definition) = 0 then
+  if pg_catalog.strpos(v_definition, v_old) = 0 then
     raise exception 'Impossible de localiser la déclaration de la version dans submit_assessment_answers.';
   end if;
 
@@ -64,7 +64,7 @@ begin
   v_old := E'  if v_assessment.due_date is not null\n     and pg_catalog.now() >= ((v_assessment.due_date + 1)::timestamp at time zone v_timezone) then';
   v_new := E'  select v.* into v_version\n  from public.assessment_versions v\n  where v.id = v_attempt.assessment_version_id\n    and v.assessment_id = p_assessment_id;\n\n  if not found then\n    raise exception ''Version de tentative introuvable'';\n  end if;\n\n  if v_version.due_date is not null\n     and pg_catalog.now() >= ((v_version.due_date + 1)::timestamp at time zone v_timezone) then';
 
-  if pg_catalog.position(v_old in v_definition) = 0 then
+  if pg_catalog.strpos(v_definition, v_old) = 0 then
     raise exception 'Impossible de localiser le contrôle de date dans submit_assessment_answers.';
   end if;
 
