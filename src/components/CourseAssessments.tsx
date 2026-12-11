@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import type { Language } from "../lib/courses";
+import AssessmentCorrectionNotifications from "./AssessmentCorrectionNotifications";
 
-type Item = { id: string; title: string; description: string | null; kind: string; max_score: number; due_date: string | null; results_published: boolean; allow_multiple_choice: boolean; allow_written: boolean };
+type Item = { id: string; title: string; description: string | null; kind: string; max_score: number; due_date: string | null; results_published: boolean; allow_multiple_choice: boolean; allow_written: boolean; current_version_id: string | null; submissions_paused: boolean };
 type Question = { id: string; prompt: string; question_type: "multiple_choice" | "written"; points: number; position: number };
 type Option = { id: string; question_id: string; label: string; position: number };
 type Review = { question_id: string; prompt: string; question_type: "multiple_choice" | "written"; points: number; options: {id:string;label:string}[]; selected_option_ids: string[]; written_answer: string | null; points_awarded: number | null; teacher_feedback: string | null; correct_option_ids: string[]; expected_text: string | null; explanation: string | null };
@@ -34,7 +35,7 @@ export default function CourseAssessments({ courseId, language }: { courseId: st
   useEffect(() => {
     let active=true;
     (async()=>{
-      const list=await supabase.from("assessments").select("id,title,description,kind,max_score,due_date,results_published,allow_multiple_choice,allow_written").eq("course_id",courseId).eq("published",true).order("created_at");
+      const list=await supabase.from("assessments").select("id,title,description,kind,max_score,due_date,results_published,allow_multiple_choice,allow_written,current_version_id,submissions_paused").eq("course_id",courseId).eq("published",true).order("created_at");
       if(list.error) throw list.error;
       const ids=(list.data??[]).map((x)=>x.id);
       const [own,tries]=ids.length ? await Promise.all([
@@ -50,7 +51,9 @@ export default function CourseAssessments({ courseId, language }: { courseId: st
 
   async function openAssessment(item:Item) {
     setError("");setNotice("");setOpened(item.id);
-    const q=await supabase.from("assessment_questions").select("id,prompt,question_type,points,position").eq("assessment_id",item.id).order("position");
+    if(item.submissions_paused){setError("Les soumissions sont temporairement suspendues pour correction.");return;}
+    if(!item.current_version_id){setError("La version publiée de cette évaluation est introuvable.");return;}
+    const q=await supabase.from("assessment_questions").select("id,prompt,question_type,points,position").eq("assessment_id",item.id).eq("version_id",item.current_version_id).order("position");
     if(q.error){setError(q.error.message);return;}
     const qrows=(q.data??[]) as Question[];
     const o=qrows.length ? await supabase.from("assessment_options").select("id,question_id,label,position").in("question_id",qrows.map((row)=>row.id)).order("position") : {data:[],error:null};
@@ -63,11 +66,16 @@ export default function CourseAssessments({ courseId, language }: { courseId: st
   async function submit(item:Item) {
     if(!window.confirm(t.confirm)) return;
     setBusy(true);setError("");setNotice("");
-    const payload=questions.map((q)=>({question_id:q.id,selected_option_ids:answers[q.id]?.selected_option_ids??[],written_answer:answers[q.id]?.written_answer??""}));
-    const {error:failure}=await supabase.rpc("submit_assessment_answers",{p_assessment_id:item.id,p_answers:payload});
-    setBusy(false);
-    if(failure){setError(failure.message);return;}
-    setAttempts((old)=>new Set(old).add(item.id));setOpened(null);setNotice(t.submitted);
+    try {
+      const payload=questions.map((q)=>({question_id:q.id,selected_option_ids:answers[q.id]?.selected_option_ids??[],written_answer:answers[q.id]?.written_answer??""}));
+      const {error:failure}=await supabase.rpc("submit_assessment_answers",{p_assessment_id:item.id,p_answers:payload});
+      if(failure) throw failure;
+      setAttempts((old)=>new Set(old).add(item.id));setOpened(null);setNotice(t.submitted);
+    } catch(cause) {
+      setError(cause instanceof Error?cause.message:"Impossible d’envoyer les réponses.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function toggleReview(item:Item) {
@@ -84,6 +92,7 @@ export default function CourseAssessments({ courseId, language }: { courseId: st
   return (
     <>
       <h2>{t.title}</h2>
+      <AssessmentCorrectionNotifications />
       {error&&<p className="notice error" role="alert">{error}</p>}
       {notice&&<p className="notice" role="status">{notice}</p>}
       {items.length===0&&<p className="notice">{t.none}</p>}
@@ -98,7 +107,8 @@ export default function CourseAssessments({ courseId, language }: { courseId: st
             {item.results_published&&result?.score!==null&&result?.score!==undefined
               ? <p><strong>{t.grade}: {result.score} {t.of} {item.max_score}</strong>{result.comment&&<span className="muted small-text"> · {t.comment}: {result.comment}</span>}</p>
               : <p className="muted small-text">{submitted?t.submitted:t.pending}</p>}
-            {!submitted&&<button className="btn primary small" type="button" disabled={busy} onClick={()=>void openAssessment(item)}>{t.start}</button>}
+            {item.submissions_paused&&!submitted&&<p className="notice" role="status">Cette évaluation est temporairement suspendue pour correction. Vos réponses déjà soumises restent conservées.</p>}
+            {!submitted&&!item.submissions_paused&&<button className="btn primary small" type="button" disabled={busy} onClick={()=>void openAssessment(item)}>{t.start}</button>}
             {submitted&&item.results_published&&<button className="btn small" type="button" disabled={busy} onClick={()=>void toggleReview(item)}>{reviewOpen.has(item.id)?t.hide:t.review}</button>}
             {opened===item.id&&!submitted&&<div className="panel form">
               <p className="muted small-text">{item.allow_multiple_choice?t.kinds:""}{item.allow_multiple_choice&&item.allow_written?" · ":""}{item.allow_written?t.writtenKind:""}</p>
