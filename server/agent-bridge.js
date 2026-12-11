@@ -21,14 +21,14 @@ function sendJson(res, status, payload, extraHeaders = {}) {
 }
 
 function getSupabaseConfig() {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const url = process.env.NEXUS_AGENT_BRIDGE_SUPABASE_URL;
+  const key = process.env.NEXUS_AGENT_BRIDGE_SUPABASE_PUBLISHABLE_KEY;
   return url && key ? { url: url.replace(/\/$/, ""), key } : null;
 }
 
 function getBridgeConfig() {
-  const upstreamOrigin = process.env.MOISE_PREVIEW_URL;
-  const bypassSecret = process.env.MOISE_VERCEL_PROTECTION_BYPASS_SECRET;
+  const upstreamOrigin = process.env.NEXUS_AGENT_BRIDGE_MOISE_URL;
+  const bypassSecret = process.env.NEXUS_AGENT_BRIDGE_MOISE_BYPASS_SECRET;
   const agentToken = process.env.NEXUS_AGENT_BRIDGE_TOKEN;
   const supabase = getSupabaseConfig();
 
@@ -37,7 +37,7 @@ function getBridgeConfig() {
     bypassSecret: typeof bypassSecret === "string" ? bypassSecret : "",
     agentToken: typeof agentToken === "string" ? agentToken : "",
     supabase,
-    ready: Boolean(upstreamOrigin && bypassSecret && agentToken && supabase),
+    ready: Boolean(upstreamOrigin && bypassSecret && agentToken && supabase) && Buffer.byteLength(agentToken || "", "utf8") >= 32,
   };
 }
 
@@ -47,7 +47,7 @@ export function safeSecretEquals(expected, received) {
   }
   const expectedBytes = Buffer.from(expected, "utf8");
   const receivedBytes = Buffer.from(received, "utf8");
-  if (expectedBytes.length !== receivedBytes.length) return false;
+  if (expectedBytes.length < 32 || expectedBytes.length !== receivedBytes.length) return false;
   return timingSafeEqual(expectedBytes, receivedBytes);
 }
 
@@ -256,7 +256,7 @@ export async function handleAgentBridgeStatus(req, res) {
   }
 
   const config = getBridgeConfig();
-  if (!config.agentToken) {
+  if (!config.agentToken || Buffer.byteLength(config.agentToken, "utf8") < 32) {
     sendJson(res, 503, { error: "The agent bridge is not configured.", code: "not_configured" });
     return;
   }
@@ -283,7 +283,7 @@ export async function handleAgentBridgeChat(req, res) {
   }
 
   const config = getBridgeConfig();
-  if (!config.agentToken) {
+  if (!config.agentToken || Buffer.byteLength(config.agentToken, "utf8") < 32) {
     sendJson(res, 503, { error: "The agent bridge is not configured.", code: "not_configured" });
     return;
   }
