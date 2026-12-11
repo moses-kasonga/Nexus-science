@@ -65,7 +65,7 @@ type ScoreCorrectionRequest = {
   reviewer_note: string | null;
 };
 
-type ResultRow = { student_id: string; score: number | null; comment: string | null };
+type ResultRow = { student_id: string; score: number | null; comment: string | null; assessment_version_id: string; max_score: number };
 
 const copy = {
   fr: {
@@ -290,6 +290,7 @@ export default function AssessmentCorrectionPanel({
   const [editingScoreRequestId, setEditingScoreRequestId] = useState<string | null>(null);
   const [scoreReason, setScoreReason] = useState("");
   const [proposedScore, setProposedScore] = useState("");
+  const [scoreMaxScore, setScoreMaxScore] = useState(assessment.max_score);
   const [proposedComment, setProposedComment] = useState("");
 
   async function refresh() {
@@ -304,13 +305,23 @@ export default function AssessmentCorrectionPanel({
         const [scoreResult, resultRows] = await Promise.all([
           supabase.rpc("get_assessment_score_correction_requests", { p_assessment_id: assessment.id }),
           supabase.from("assessment_results")
-            .select("student_id,score,comment")
+            .select("student_id,score,comment,assessment_version_id")
             .eq("assessment_id", assessment.id)
         ]);
         if (scoreResult.error) throw scoreResult.error;
         if (resultRows.error) throw resultRows.error;
+        const rawResults = (resultRows.data ?? []) as Array<Omit<ResultRow, "max_score">>;
+        const versionIds = [...new Set(rawResults.map((result) => result.assessment_version_id))];
+        const versions = versionIds.length
+          ? await supabase.from("assessment_versions").select("id,max_score").in("id", versionIds)
+          : { data: [], error: null };
+        if (versions.error) throw versions.error;
+        const maxByVersion = new Map((versions.data ?? []).map((version) => [version.id, Number(version.max_score)]));
         setScoreRequests((scoreResult.data ?? []) as ScoreCorrectionRequest[]);
-        setResults((resultRows.data ?? []) as ResultRow[]);
+        setResults(rawResults.map((result) => ({
+          ...result,
+          max_score: maxByVersion.get(result.assessment_version_id) ?? 0
+        })));
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t.error);
@@ -468,8 +479,8 @@ export default function AssessmentCorrectionPanel({
   async function submitScoreCorrection(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsedScore = Number(proposedScore.replace(",", "."));
-    if (!Number.isFinite(parsedScore) || parsedScore < 0 || parsedScore > assessment.max_score) {
-      setError("La nouvelle note doit être comprise entre 0 et " + assessment.max_score + ".");
+    if (!Number.isFinite(parsedScore) || parsedScore < 0 || parsedScore > scoreMaxScore) {
+      setError("La nouvelle note doit être comprise entre 0 et " + scoreMaxScore + ".");
       return;
     }
 
@@ -689,7 +700,7 @@ export default function AssessmentCorrectionPanel({
               <article className="panel" key={result.student_id}>
                 <div className="row between">
                   <strong>{student?.name ?? result.student_id}</strong>
-                  <span className="tag">{t.currentScore}: {result.score ?? "—"} / {assessment.max_score}</span>
+                  <span className="tag">{t.currentScore}: {result.score ?? "—"} / {result.max_score}</span>
                 </div>
                 {scoreStudentId === result.student_id ? (
                   <form className="form" onSubmit={submitScoreCorrection}>
@@ -706,6 +717,7 @@ export default function AssessmentCorrectionPanel({
                     <button className="btn small" type="button" onClick={() => {
                       const revision = scoreRequests.find((request) => request.student_id === result.student_id && request.status === "changes_requested");
                       setScoreStudentId(result.student_id);
+                      setScoreMaxScore(result.max_score);
                       setEditingScoreRequestId(revision?.id ?? null);
                       setScoreReason(revision?.reason ?? "");
                       setProposedScore(revision ? String(revision.proposed_score) : result.score === null ? "" : String(result.score));
