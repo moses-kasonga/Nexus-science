@@ -98,7 +98,7 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
     setGrading(item); setError(""); setNotice("");
     const [resultRows, attemptRows] = await Promise.all([
       supabase.from("assessment_results").select("student_id, score, comment").eq("assessment_id", item.id),
-      supabase.from("assessment_attempts").select("id, student_id, assessment_version_id").eq("assessment_id", item.id),
+      supabase.from("assessment_attempts").select("id, student_id, assessment_version_id, status").eq("assessment_id", item.id).eq("status", "submitted"),
     ]);
     if (resultRows.error || attemptRows.error) { setError(resultRows.error?.message ?? attemptRows.error?.message ?? "Erreur"); return; }
     const next: Record<string, Draft> = {};
