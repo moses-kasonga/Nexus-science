@@ -7,6 +7,7 @@ test("safeSecretEquals accepts only an exact non-empty secret", () => {
   assert.equal(safeSecretEquals("a".repeat(32), "b".repeat(32)), false);
   assert.equal(safeSecretEquals("a".repeat(32), "short"), false);
   assert.equal(safeSecretEquals("", ""), false);
+  assert.equal(safeSecretEquals("short", "short"), false);
 });
 
 test("validateBridgePayload accepts a bounded text-only conversation", () => {
