@@ -75,11 +75,16 @@ where a.id = aa.assessment_id
   and aa.assessment_version_id is null;
 
 update public.assessment_results ar
-set assessment_version_id = coalesce(aa.assessment_version_id, a.current_version_id)
+set assessment_version_id = coalesce(
+  (
+    select aa.assessment_version_id
+    from public.assessment_attempts aa
+    where aa.assessment_id = ar.assessment_id
+      and aa.student_id = ar.student_id
+  ),
+  a.current_version_id
+)
 from public.assessments a
-left join public.assessment_attempts aa
-  on aa.assessment_id = a.id
- and aa.student_id = ar.student_id
 where a.id = ar.assessment_id
   and ar.assessment_version_id is null;
 
