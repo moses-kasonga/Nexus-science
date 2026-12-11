@@ -518,6 +518,7 @@ export default function AssessmentCorrectionPanel({
           <div>
             <h4>{t.title}</h4>
             <p className="muted small-text">{t.intro}</p>
+            {assessment.submissions_paused && <p className="notice small-text" role="status">{t.inReview}</p>}
             {!requests.some((request) => request.status === "pending" || request.status === "changes_requested") && (
               <button
                 className="btn small"
