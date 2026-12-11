@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { Feedback, dayLabel, errorText } from "./shared";
 import { dateLocale, useLanguage, useT } from "../../lib/i18n";
+import AssessmentCorrectionReview from "./AssessmentCorrectionReview";
+import AssessmentCorrectionNotifications from "../../components/AssessmentCorrectionNotifications";
 
 type Row = { id: string; title: string; kind: string; max_score: number; due_date: string | null; published: boolean; results_published: boolean; course_id: string; courses: { name: string } | null };
 type Summary = Row & { graded: number; enrolled: number; average: number | null };
@@ -46,6 +48,8 @@ export default function AdminAssessments() {
       <h2>{t.title}</h2>
       <p className="muted">{t.intro}</p>
       <Feedback error={error} />
+      <AssessmentCorrectionNotifications />
+      <AssessmentCorrectionReview />
       {rows === null && <p className="muted" role="status">{t.loading}</p>}
       {rows?.length === 0 && !error && <p className="notice">{t.empty}</p>}
       <ul className="stack">

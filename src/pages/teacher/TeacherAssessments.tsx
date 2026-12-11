@@ -3,13 +3,15 @@ import { supabase } from "../../lib/supabase";
 import { Feedback, dayLabel, errorText } from "../admin/shared";
 import { dateLocale, useLanguage, useT } from "../../lib/i18n";
 import AssessmentQuestionComposer from "./AssessmentQuestionComposer";
+import AssessmentCorrectionPanel from "./AssessmentCorrectionPanel";
+import AssessmentCorrectionNotifications from "../../components/AssessmentCorrectionNotifications";
 
 export type RosterStudent = { id: string; name: string; email: string; status: string };
-type Assessment = { id: string; title: string; description: string | null; kind: "quiz" | "devoir" | "examen"; max_score: number; due_date: string | null; published: boolean; results_published: boolean; allow_multiple_choice: boolean; allow_written: boolean };
-type Result = { student_id: string; score: number | null; comment: string | null };
+type Assessment = { id: string; title: string; description: string | null; kind: "quiz" | "devoir" | "examen"; max_score: number; due_date: string | null; published: boolean; results_published: boolean; allow_multiple_choice: boolean; allow_written: boolean; current_version_id: string | null; submissions_paused: boolean };
+type Result = { student_id: string; score: number | null; comment: string | null; assessment_version_id: string };
 type Draft = { score: string; comment: string };
 type AnswerRow = { id: string; attempt_id: string; question_id: string; selected_option_ids: string[]; written_answer: string | null; points_awarded: number | null; teacher_feedback: string | null };
-type AnswerQuestion = { id: string; prompt: string; question_type: "multiple_choice" | "written"; points: number };
+type AnswerQuestion = { id: string; version_id: string; prompt: string; question_type: "multiple_choice" | "written"; points: number };
 type AnswerOption = { id: string; question_id: string; label: string };
 type AnswerKey = { question_id: string; correct_option_ids: string[]; expected_text: string | null; explanation: string | null };
 type StudentAnswer = { student_id: string; response: AnswerRow; question: AnswerQuestion; options: AnswerOption[]; key: AnswerKey | undefined };
@@ -30,6 +32,7 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
   const [grading, setGrading] = useState<Assessment | null>(null);
   const [questionsFor, setQuestionsFor] = useState<Assessment | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [resultMaxScores, setResultMaxScores] = useState<Record<string, number>>({});
   const [studentAnswers, setStudentAnswers] = useState<StudentAnswer[]>([]);
   const [answerGrades, setAnswerGrades] = useState<Record<string, { score: string; feedback: string }>>({});
   const [busy, setBusy] = useState(false);
@@ -38,7 +41,7 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
 
   const load = useCallback(async () => {
     const { data, error: failure } = await supabase.from("assessments")
-      .select("id, title, description, kind, max_score, due_date, published, results_published, allow_multiple_choice, allow_written").eq("course_id", courseId).order("created_at", { ascending: false });
+      .select("id, title, description, kind, max_score, due_date, published, results_published, allow_multiple_choice, allow_written, current_version_id, submissions_paused").eq("course_id", courseId).order("created_at", { ascending: false });
     if (failure) { setError(failure.message); setItems((current) => current ?? []); return; }
     setItems((data ?? []) as Assessment[]);
   }, [courseId]);
@@ -67,7 +70,7 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
       } else {
         const { data, error: failure } = await supabase.from("assessments").insert({ ...payload, course_id: courseId }).select("id").single();
         if (failure) throw failure;
-        const created = { id: data.id, title, description: payload.description, kind: payload.kind as Assessment["kind"], max_score: max, due_date: payload.due_date, published: false, results_published: false, allow_multiple_choice: payload.allow_multiple_choice, allow_written: payload.allow_written } satisfies Assessment;
+        const created = { id: data.id, title, description: payload.description, kind: payload.kind as Assessment["kind"], max_score: max, due_date: payload.due_date, published: false, results_published: false, allow_multiple_choice: payload.allow_multiple_choice, allow_written: payload.allow_written, current_version_id: null, submissions_paused: false } satisfies Assessment;
         setQuestionsFor(created);
       }
       setNotice(t.saved); setEditing(null); await load();
@@ -95,19 +98,27 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
   async function openGrading(item: Assessment) {
     setGrading(item); setError(""); setNotice("");
     const [resultRows, attemptRows] = await Promise.all([
-      supabase.from("assessment_results").select("student_id, score, comment").eq("assessment_id", item.id),
-      supabase.from("assessment_attempts").select("id, student_id").eq("assessment_id", item.id),
+      supabase.from("assessment_results").select("student_id, score, comment, assessment_version_id").eq("assessment_id", item.id),
+      supabase.from("assessment_attempts").select("id, student_id, assessment_version_id, status").eq("assessment_id", item.id).eq("status", "submitted"),
     ]);
     if (resultRows.error || attemptRows.error) { setError(resultRows.error?.message ?? attemptRows.error?.message ?? "Erreur"); return; }
     const next: Record<string, Draft> = {};
-    for (const row of (resultRows.data ?? []) as Result[]) next[row.student_id] = { score: row.score === null ? "" : String(row.score), comment: row.comment ?? "" };
+    const results = (resultRows.data ?? []) as Result[];
+    for (const row of results) next[row.student_id] = { score: row.score === null ? "" : String(row.score), comment: row.comment ?? "" };
     setDrafts(next);
+    const versionIds = [...new Set(results.map((row) => row.assessment_version_id))];
+    const versionRows = versionIds.length
+      ? await supabase.from("assessment_versions").select("id,max_score").in("id", versionIds)
+      : { data: [], error: null };
+    if (versionRows.error) { setError(versionRows.error.message); return; }
+    const maxByVersion = new Map((versionRows.data ?? []).map((version) => [version.id, Number(version.max_score)]));
+    setResultMaxScores(Object.fromEntries(results.map((row) => [row.student_id, maxByVersion.get(row.assessment_version_id) ?? item.max_score])));
     const attempts = attemptRows.data ?? [];
     if (attempts.length) {
       const attemptIds = attempts.map((row) => row.id as string);
       const [responses, questions] = await Promise.all([
         supabase.from("assessment_responses").select("id,attempt_id,question_id,selected_option_ids,written_answer,points_awarded,teacher_feedback").in("attempt_id", attemptIds),
-        supabase.from("assessment_questions").select("id,prompt,question_type,points").eq("assessment_id", item.id),
+        supabase.from("assessment_questions").select("id,version_id,prompt,question_type,points").in("version_id", [...new Set(attempts.map((row) => row.assessment_version_id as string))]),
       ]);
       if (responses.error || questions.error) { setError(responses.error?.message ?? questions.error?.message ?? "Erreur"); return; }
       const responseRows = (responses.data ?? []) as AnswerRow[];
@@ -145,7 +156,8 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
     const draft = drafts[student.id] ?? { score: "", comment: "" };
     const raw = draft.score.trim().replace(",", ".");
     const score = raw === "" ? null : Number(raw);
-    if (score !== null && (!Number.isFinite(score) || score < 0 || score > item.max_score)) { setError(format(t.gradeRange, { name: student.name, max: String(item.max_score) })); return; }
+    const studentMaxScore = resultMaxScores[student.id] ?? item.max_score;
+    if (score !== null && (!Number.isFinite(score) || score < 0 || score > studentMaxScore)) { setError(format(t.gradeRange, { name: student.name, max: String(studentMaxScore) })); return; }
     setBusy(true); setError(""); setNotice("");
     const { error: failure } = await supabase.rpc("save_assessment_result", { p_assessment_id: item.id, p_student_id: student.id, p_score: score, p_comment: draft.comment });
     setBusy(false);
@@ -159,6 +171,7 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
       <h2>{t.title}</h2>
       <p className="muted small-text">{t.intro}</p>
       <Feedback error={error} notice={notice} />
+      <AssessmentCorrectionNotifications />
       {items === null && <p className="muted" role="status">{t.loading}</p>}
       {items?.length === 0 && <p className="notice">{t.empty}</p>}
       <ul className="stack">
@@ -172,13 +185,14 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
               </span>
             </div>
             {item.description && <p className="muted small-text">{item.description}</p>}
+            {item.published && <AssessmentCorrectionPanel assessment={item} students={students} />}
             <div className="row">
-              <button className="btn small" type="button" disabled={busy} onClick={() => void toggle(item, "published")}>{item.published ? t.unpublish : t.publish}</button>
-              <button className="btn small" type="button" disabled={busy} onClick={() => void toggle(item, "results_published")}>{item.results_published ? t.hideResults : t.publishResults}</button>
-              <button className="btn small" type="button" disabled={busy} onClick={() => setQuestionsFor(item)}>Questions / corrigés</button>
+              {!item.published && <button className="btn small" type="button" disabled={busy} onClick={() => void toggle(item, "published")}>{t.publish}</button>}
+              {item.published && !item.results_published && <button className="btn small" type="button" disabled={busy} onClick={() => void toggle(item, "results_published")}>{t.publishResults}</button>}
+              {!item.published && <button className="btn small" type="button" disabled={busy} onClick={() => setQuestionsFor(item)}>Questions / corrigés</button>}
               <button className="btn small primary" type="button" disabled={busy} onClick={() => void openGrading(item)}>{t.grades}</button>
-              <button className="btn small" type="button" onClick={() => { setEditing(item); setNotice(""); }}>{t.edit}</button>
-              <button className="btn small danger" type="button" disabled={busy} onClick={() => void remove(item)}>{t.remove}</button>
+              {!item.published && <button className="btn small" type="button" onClick={() => { setEditing(item); setNotice(""); }}>{t.edit}</button>}
+              {!item.published && <button className="btn small danger" type="button" disabled={busy} onClick={() => void remove(item)}>{t.remove}</button>}
             </div>
           </li>
         ))}
@@ -231,7 +245,7 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
                         <div className="inline-form">
                           <label>Points (sur {answer.question.points})<input inputMode="decimal" value={answerGrades[answer.response.id]?.score ?? ""} onChange={(event) => setAnswerGrades((old) => ({ ...old, [answer.response.id]: { ...(old[answer.response.id] ?? { score: "", feedback: "" }), score: event.target.value } }))} /></label>
                           <label>Retour à l'élève<input value={answerGrades[answer.response.id]?.feedback ?? ""} onChange={(event) => setAnswerGrades((old) => ({ ...old, [answer.response.id]: { ...(old[answer.response.id] ?? { score: "", feedback: "" }), feedback: event.target.value } }))} /></label>
-                          <button className="btn small" type="button" disabled={busy} onClick={() => void saveAnswerGrade(answer)}>Corriger</button>
+                          <button className="btn small" type="button" disabled={busy || Boolean(grading.results_published)} onClick={() => void saveAnswerGrade(answer)}>Corriger</button>
                         </div>
                       </> : <>
                         <p>Choix de l'élève : {answer.options.filter((option) => answer.response.selected_option_ids.includes(option.id)).map((option) => option.label).join(", ") || "—"}</p>
@@ -241,9 +255,9 @@ export default function TeacherAssessments({ courseId, students }: { courseId: s
                     </div>
                   ))}
                   <div className="inline-form">
-                    <label>{t.grade}<input inputMode="decimal" value={draft.score} onChange={(event) => update({ score: event.target.value })} placeholder={`/ ${grading.max_score}`} /></label>
-                    <label>{t.comment}<input value={draft.comment} maxLength={1000} onChange={(event) => update({ comment: event.target.value })} /></label>
-                    <button className="btn small primary" type="button" disabled={busy} onClick={() => void saveGrade(grading, student)}>{t.save}</button>
+                    <label>{t.grade}<input disabled={grading.results_published} inputMode="decimal" value={draft.score} onChange={(event) => update({ score: event.target.value })} placeholder={`/ ${resultMaxScores[student.id] ?? grading.max_score}`} /></label>
+                    <label>{t.comment}<input disabled={grading.results_published} value={draft.comment} maxLength={1000} onChange={(event) => update({ comment: event.target.value })} /></label>
+                    <button className="btn small primary" type="button" disabled={busy || grading.results_published} onClick={() => void saveGrade(grading, student)}>{t.save}</button>
                   </div>
                 </li>
               );

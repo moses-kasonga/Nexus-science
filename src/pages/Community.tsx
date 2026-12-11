@@ -51,6 +51,48 @@ function isCommunityPdfMime(mimeType?: string | null) {
   return mimeType === "application/pdf";
 }
 
+
+const COMMUNITY_SIGNED_URL_TTL_SECONDS = 60 * 60;
+const COMMUNITY_SIGNED_URL_CACHE_MARGIN_MS = 60 * 1000;
+const COMMUNITY_SIGNED_URL_CACHE = new Map<string, { url: string; expiresAt: number }>();
+
+async function getCommunitySignedUrl(storagePath: string): Promise<string> {
+  const cached = COMMUNITY_SIGNED_URL_CACHE.get(storagePath);
+  if (cached && cached.expiresAt > Date.now() + COMMUNITY_SIGNED_URL_CACHE_MARGIN_MS) {
+    return cached.url;
+  }
+
+  let lastError: Error | null = null;
+  const retryDelays = [0, 700, 1800];
+
+  for (const delay of retryDelays) {
+    if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
+    try {
+      const { data, error } = await supabase.storage
+        .from("community-attachments")
+        .createSignedUrl(storagePath, COMMUNITY_SIGNED_URL_TTL_SECONDS);
+
+      if (error) throw error;
+      if (!data?.signedUrl) throw new Error("Signed attachment URL unavailable");
+
+      COMMUNITY_SIGNED_URL_CACHE.set(storagePath, {
+        url: data.signedUrl,
+        expiresAt: Date.now() + COMMUNITY_SIGNED_URL_TTL_SECONDS * 1000
+      });
+      return data.signedUrl;
+    } catch (cause) {
+      lastError = cause instanceof Error ? cause : new Error("Unable to load attachment");
+      const statusCode = cause && typeof cause === "object" && "statusCode" in cause
+        ? String((cause as { statusCode?: unknown }).statusCode ?? "")
+        : "";
+      const transient = statusCode.startsWith("5") || /522|502|503|504|timeout|gateway/i.test(lastError.message);
+      if (!transient) break;
+    }
+  }
+
+  throw lastError ?? new Error("Unable to load attachment");
+}
+
 function formatAttachmentSize(bytes: number) {
   if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + " Ko";
   return (bytes / (1024 * 1024)).toFixed(1) + " Mo";
@@ -458,12 +500,8 @@ function CommunityAudioPlayer({ storagePath, label, unavailableLabel }: { storag
     let cancelled = false;
     const loadSignedUrl = async () => {
       try {
-        const { data, error } = await supabase.storage
-          .from("community-attachments")
-          .createSignedUrl(storagePath, 60 * 60);
-        if (error) throw error;
-        if (!data?.signedUrl) throw new Error("Signed audio URL unavailable");
-        if (!cancelled) setSignedUrl(data.signedUrl);
+        const url = await getCommunitySignedUrl(storagePath);
+        if (!cancelled) setSignedUrl(url);
       } catch {
         if (!cancelled) setSignedUrl("");
       } finally {
@@ -522,7 +560,7 @@ function CommunityAudioPlayer({ storagePath, label, unavailableLabel }: { storag
             <audio
               ref={audioRef}
               src={signedUrl}
-              preload="auto"
+              preload="none"
               onLoadedMetadata={(event) => syncAudioDuration(event.currentTarget)}
               onDurationChange={(event) => syncAudioDuration(event.currentTarget)}
               onLoadedData={(event) => syncAudioDuration(event.currentTarget)}
@@ -581,37 +619,8 @@ function CommunityAttachmentPreview({
   openLabel: string;
   onOpen: () => void;
 }) {
-  const [previewUrl, setPreviewUrl] = useState("");
-  const [previewLoading, setPreviewLoading] = useState(isCommunityImageMime(attachment.mime_type));
   const isImage = isCommunityImageMime(attachment.mime_type);
   const isPdf = isCommunityPdfMime(attachment.mime_type);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!isImage) {
-      setPreviewUrl("");
-      setPreviewLoading(false);
-      return () => { cancelled = true; };
-    }
-
-    const loadPreview = async () => {
-      try {
-        const { data, error } = await supabase.storage
-          .from("community-attachments")
-          .createSignedUrl(attachment.storage_path, 15 * 60);
-        if (error) throw error;
-        if (!data?.signedUrl) throw new Error("Image preview unavailable");
-        if (!cancelled) setPreviewUrl(data.signedUrl);
-      } catch {
-        if (!cancelled) setPreviewUrl("");
-      } finally {
-        if (!cancelled) setPreviewLoading(false);
-      }
-    };
-
-    void loadPreview();
-    return () => { cancelled = true; };
-  }, [attachment.storage_path, isImage]);
 
   const typeLabel = isImage ? imageLabel : isPdf ? pdfLabel : fileLabel;
 
@@ -624,13 +633,7 @@ function CommunityAttachmentPreview({
     >
       {isImage ? (
         <span className="community-attachment-image-wrap">
-          {previewUrl ? (
-            <img src={previewUrl} alt={attachment.original_filename} loading="lazy" />
-          ) : (
-            <span className="community-attachment-image-placeholder">
-              {previewLoading ? "…" : "IMG"}
-            </span>
-          )}
+          <span className="community-attachment-image-placeholder">IMG</span>
         </span>
       ) : (
         <span className={`community-attachment-file-icon ${isPdf ? "is-pdf" : ""}`}>
@@ -1854,17 +1857,26 @@ export default function CommunityPage() {
   };
 
   const openAttachment = async (storagePath: string) => {
+    // Open the tab synchronously inside the user's click to avoid mobile popup blocking.
+    const target = window.open("about:blank", "_blank");
+    if (!target) {
+      setError(language === "fr"
+        ? "Autorise les fenêtres contextuelles pour ouvrir cette pièce jointe."
+        : "Allow pop-ups to open this attachment.");
+      return;
+    }
+
+    target.opener = null;
+    target.document.title = language === "fr" ? "Ouverture du fichier…" : "Opening file…";
+    setError("");
     try {
-      const { data, error: urlError } = await supabase.storage
-        .from("community-attachments")
-        .createSignedUrl(storagePath, 60);
-      if (urlError) throw urlError;
-      if (!data?.signedUrl) throw new Error(t.error);
-      window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+      const signedUrl = await getCommunitySignedUrl(storagePath);
+      target.location.replace(signedUrl);
     } catch (cause) {
+      target.close();
       setError(cause instanceof Error ? cause.message : t.error);
     } finally {
-      // Signed URLs are short-lived and are not retained in component state.
+      // The private bucket remains protected; only this file receives a temporary signed URL.
     }
   };
 
