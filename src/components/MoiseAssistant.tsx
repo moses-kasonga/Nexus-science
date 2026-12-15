@@ -20,10 +20,10 @@ function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 const copy = {
-  fr: { quota: "Vous avez atteint la limite de messages du jour. Réessayez demain.", session: "Votre session a expiré. Reconnectez-vous.", title: "MOÏSE", subtitle: "Votre assistant intelligent dans NEXUS SCIENCE", placeholder: "Posez votre question à MOÏSE…", send: "Envoyer", newChat: "Nouvelle conversation", welcome: "Bonjour ! Je suis MOÏSE. Comment puis-je vous aider aujourd’hui ?", student: "Je peux vous aider à comprendre vos cours, réviser et travailler vos exercices.", teacher: "Je peux vous aider à préparer vos leçons, exercices et évaluations.", admin: "Je peux vous aider à analyser et documenter la plateforme.", offline: "Le service MOÏSE est momentanément indisponible.", login: "Connectez-vous pour utiliser MOÏSE.", sending: "MOÏSE réfléchit…", error: "Impossible d’envoyer le message. Réessayez.", limit: "Votre message est trop long.", attach: "Joindre un PDF ou une image", removeFile: "Retirer le fichier", fileType: "Format non pris en charge. Utilisez un PDF ou une image.", fileLimit: "Le fichier ne doit pas dépasser 2 Mo." },
-  en: { quota: "You have reached today’s message limit. Please try again tomorrow.", session: "Your session has expired. Please sign in again.", title: "MOÏSE", subtitle: "Your intelligent assistant in NEXUS SCIENCE", placeholder: "Ask MOÏSE a question…", send: "Send", newChat: "New conversation", welcome: "Hello! I’m MOÏSE. How can I help you today?", student: "I can help you understand lessons, revise and work through exercises.", teacher: "I can help you prepare lessons, exercises and assessments.", admin: "I can help you analyse and document the platform.", offline: "The MOÏSE service is temporarily unavailable.", login: "Sign in to use MOÏSE.", sending: "MOÏSE is thinking…", error: "Unable to send the message. Please try again.", limit: "Your message is too long.", attach: "Attach a PDF or image", removeFile: "Remove file", fileType: "Unsupported format. Use a PDF or image.", fileLimit: "The file must not exceed 2 MB." },
-  pt: { quota: "Atingiu o limite de mensagens de hoje. Tente novamente amanhã.", session: "A sua sessão expirou. Inicie sessão novamente.", title: "MOÏSE", subtitle: "O seu assistente inteligente no NEXUS SCIENCE", placeholder: "Faça uma pergunta ao MOÏSE…", send: "Enviar", newChat: "Nova conversa", welcome: "Olá! Sou o MOÏSE. Como posso ajudar hoje?", student: "Posso ajudar a compreender as aulas, rever e resolver exercícios.", teacher: "Posso ajudar a preparar aulas, exercícios e avaliações.", admin: "Posso ajudar a analisar e documentar a plataforma.", offline: "O serviço MOÏSE está temporariamente indisponível.", login: "Inicie sessão para utilizar o MOÏSE.", sending: "MOÏSE está a pensar…", error: "Não foi possível enviar a mensagem. Tente novamente.", limit: "A sua mensagem é demasiado longa.", attach: "Anexar PDF ou imagem", removeFile: "Remover ficheiro", fileType: "Formato não suportado. Utilize PDF ou imagem.", fileLimit: "O ficheiro não pode exceder 2 MB." },
-  es: { quota: "Has alcanzado el límite de mensajes de hoy. Inténtalo de nuevo mañana.", session: "Tu sesión ha caducado. Vuelve a iniciar sesión.", title: "MOÏSE", subtitle: "Tu asistente inteligente en NEXUS SCIENCE", placeholder: "Haz una pregunta a MOÏSE…", send: "Enviar", newChat: "Nueva conversación", welcome: "¡Hola! Soy MOÏSE. ¿Cómo puedo ayudarte hoy?", student: "Puedo ayudarte a comprender las lecciones, repasar y resolver ejercicios.", teacher: "Puedo ayudarte a preparar lecciones, ejercicios y evaluaciones.", admin: "Puedo ayudarte a analizar y documentar la plataforma.", offline: "El servicio MOÏSE no está disponible temporalmente.", login: "Inicia sesión para utilizar MOÏSE.", sending: "MOÏSE está pensando…", error: "No se pudo enviar el mensaje. Inténtalo de nuevo.", limit: "Tu mensaje es demasiado largo.", attach: "Adjuntar PDF o imagen", removeFile: "Quitar archivo", fileType: "Formato no compatible. Usa PDF o imagen.", fileLimit: "El archivo no debe superar 2 MB." },
+  fr: { quota: "Vous avez atteint la limite de messages du jour. Réessayez demain.", session: "Votre session a expiré. Reconnectez-vous.", title: "MOÏSE", subtitle: "Votre assistant intelligent dans NEXUS SCIENCE", placeholder: "Posez votre question à MOÏSE…", send: "Envoyer", newChat: "Nouvelle conversation", welcome: "Bonjour ! Je suis MOÏSE. Comment puis-je vous aider aujourd’hui ?", student: "Je peux vous aider à comprendre vos cours, réviser et travailler vos exercices.", teacher: "Je peux vous aider à préparer vos leçons, exercices et évaluations.", admin: "Je peux vous aider à analyser et documenter la plateforme.", offline: "Le service MOÏSE est momentanément indisponible.", login: "Connectez-vous pour utiliser MOÏSE.", sending: "MOÏSE réfléchit…", error: "Impossible d’envoyer le message. Réessayez.", limit: "Votre message est trop long.", copy: "Copier la réponse", copied: "Copié", copyError: "Copie impossible. Sélectionnez le texte manuellement.", attach: "Joindre un PDF ou une image", removeFile: "Retirer le fichier", fileType: "Format non pris en charge. Utilisez un PDF ou une image.", fileLimit: "Le fichier ne doit pas dépasser 2 Mo." },
+  en: { quota: "You have reached today’s message limit. Please try again tomorrow.", session: "Your session has expired. Please sign in again.", title: "MOÏSE", subtitle: "Your intelligent assistant in NEXUS SCIENCE", placeholder: "Ask MOÏSE a question…", send: "Send", newChat: "New conversation", welcome: "Hello! I’m MOÏSE. How can I help you today?", student: "I can help you understand lessons, revise and work through exercises.", teacher: "I can help you prepare lessons, exercises and assessments.", admin: "I can help you analyse and document the platform.", offline: "The MOÏSE service is temporarily unavailable.", login: "Sign in to use MOÏSE.", sending: "MOÏSE is thinking…", error: "Unable to send the message. Please try again.", limit: "Your message is too long.", copy: "Copy response", copied: "Copied", copyError: "Copy failed. Select the text manually.", attach: "Attach a PDF or image", removeFile: "Remove file", fileType: "Unsupported format. Use a PDF or image.", fileLimit: "The file must not exceed 2 MB." },
+  pt: { quota: "Atingiu o limite de mensagens de hoje. Tente novamente amanhã.", session: "A sua sessão expirou. Inicie sessão novamente.", title: "MOÏSE", subtitle: "O seu assistente inteligente no NEXUS SCIENCE", placeholder: "Faça uma pergunta ao MOÏSE…", send: "Enviar", newChat: "Nova conversa", welcome: "Olá! Sou o MOÏSE. Como posso ajudar hoje?", student: "Posso ajudar a compreender as aulas, rever e resolver exercícios.", teacher: "Posso ajudar a preparar aulas, exercícios e avaliações.", admin: "Posso ajudar a analisar e documentar a plataforma.", offline: "O serviço MOÏSE está temporariamente indisponível.", login: "Inicie sessão para utilizar o MOÏSE.", sending: "MOÏSE está a pensar…", error: "Não foi possível enviar a mensagem. Tente novamente.", limit: "A sua mensagem é demasiado longa.", copy: "Copiar resposta", copied: "Copiado", copyError: "Não foi possível copiar. Selecione o texto manualmente.", attach: "Anexar PDF ou imagem", removeFile: "Remover ficheiro", fileType: "Formato não suportado. Utilize PDF ou imagem.", fileLimit: "O ficheiro não pode exceder 2 MB." },
+  es: { quota: "Has alcanzado el límite de mensajes de hoy. Inténtalo de nuevo mañana.", session: "Tu sesión ha caducado. Vuelve a iniciar sesión.", title: "MOÏSE", subtitle: "Tu asistente inteligente en NEXUS SCIENCE", placeholder: "Haz una pregunta a MOÏSE…", send: "Enviar", newChat: "Nueva conversación", welcome: "¡Hola! Soy MOÏSE. ¿Cómo puedo ayudarte hoy?", student: "Puedo ayudarte a comprender las lecciones, repasar y resolver ejercicios.", teacher: "Puedo ayudarte a preparar lecciones, ejercicios y evaluaciones.", admin: "Puedo ayudarte a analizar y documentar la plataforma.", offline: "El servicio MOÏSE no está disponible temporalmente.", login: "Inicia sesión para utilizar MOÏSE.", sending: "MOÏSE está pensando…", error: "No se pudo enviar el mensaje. Inténtalo de nuevo.", limit: "Tu mensaje es demasiado largo.", copy: "Copiar respuesta", copied: "Copiado", copyError: "No se pudo copiar. Selecciona el texto manualmente.", attach: "Adjuntar PDF o imagen", removeFile: "Quitar archivo", fileType: "Formato no compatible. Usa PDF o imagen.", fileLimit: "El archivo no debe superar 2 MB." },
 };
 
 export default function MoiseAssistant({ role, accessToken }: { role: Role; accessToken: string }) {
@@ -37,6 +37,36 @@ export default function MoiseAssistant({ role, accessToken }: { role: Role; acce
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [pendingAttachment, setPendingAttachment] = useState<File | null>(null);
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [copyErrorMessageId, setCopyErrorMessageId] = useState<string | null>(null);
+
+  const copyMessage = async (messageId: string, text: string) => {
+    try {
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error("Clipboard API unavailable");
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        try {
+          textarea.focus();
+          textarea.select();
+          if (!document.execCommand("copy")) throw new Error("Clipboard fallback failed");
+        } finally {
+          document.body.removeChild(textarea);
+        }
+      }
+      setCopiedMessageId(messageId);
+      setCopyErrorMessageId(null);
+    } catch {
+      setCopiedMessageId(null);
+      setCopyErrorMessageId(messageId);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -148,7 +178,27 @@ export default function MoiseAssistant({ role, accessToken }: { role: Role; acce
       <div className="moise-assistant-intro"><strong>{roleDescription}</strong></div>
       <div className="moise-message-list" aria-live="polite">
         {messages.length === 0 && <div className="moise-welcome"><strong>{t.welcome}</strong><p>{roleDescription}</p></div>}
-        {messages.map((message) => <article className={"moise-message " + message.role} key={message.id}><span>{message.role === "user" ? "Vous" : "MOÏSE"}</span>{message.attachment && <small className="moise-message-attachment">📎 {message.attachment.name}</small>}<p>{message.content || (sending && message.role === "assistant" ? t.sending : "")}</p></article>)}
+        {messages.map((message) => (
+          <article className={"moise-message " + message.role} key={message.id}>
+            <span>{message.role === "user" ? "Vous" : "MOÏSE"}</span>
+            {message.attachment && <small className="moise-message-attachment">📎 {message.attachment.name}</small>}
+            <p>{message.content || (sending && message.role === "assistant" ? t.sending : "")}</p>
+            {message.role === "assistant" && message.content && (
+              <div className="moise-message-actions">
+                <button
+                  type="button"
+                  className="moise-copy-button"
+                  onClick={() => void copyMessage(message.id, message.content)}
+                  aria-label={copiedMessageId === message.id ? t.copied : t.copy}
+                  data-testid={`button-copy-assistant-${message.id}`}
+                >
+                  <span aria-hidden="true">{copiedMessageId === message.id ? "✓" : "⧉"}</span>
+                </button>
+                {copyErrorMessageId === message.id && <small className="moise-copy-error" role="status">{t.copyError}</small>}
+              </div>
+            )}
+          </article>
+        ))}
         <div ref={bottomRef} />
       </div>
       {connected === false && <p className="moise-assistant-error" role="status">{t.offline}</p>}
