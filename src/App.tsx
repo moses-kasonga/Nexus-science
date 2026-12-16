@@ -28,9 +28,10 @@ import MoiseAssistantPage from "./pages/MoiseAssistantPage";
 
 type Language = "fr" | "en" | "pt" | "es";
 
-function Header({ language, setLanguage, dark, toggleTheme, search, setSearch }: {
+function Header({ language, setLanguage, dark, toggleTheme, search, setSearch, compact = false }: {
   language: Language; setLanguage: (value: Language) => void;
   dark: boolean; toggleTheme: () => void; search: string; setSearch: (value: string) => void;
+  compact?: boolean;
 }) {
   const { session, profile, signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -54,7 +55,7 @@ function Header({ language, setLanguage, dark, toggleTheme, search, setSearch }:
   }[language];
   const closeMenu = () => setMenuOpen(false);
   return (
-    <header className="site-header">
+    <header className={compact ? "site-header moise-site-header" : "site-header"}>
       <div className="wrap header-row">
         <Link to="/" className="brand" aria-label={`Nexus Science — ${labels.home}`} onClick={closeMenu}>
           <span className="brand-mark" aria-hidden="true">🧬</span>
@@ -129,6 +130,7 @@ export default function App() {
   const location = useLocation();
   const { session, profile } = useAuth();
   const studentArea = location.pathname.startsWith("/espace-etudiant");
+  const moisePage = location.pathname === "/moise";
   const [language, setLanguage] = useState<Language>(() => { const saved = window.localStorage.getItem("nexus-language"); return saved === "en" || saved === "pt" || saved === "es" ? saved : "fr"; });
   setActiveLanguage(language); // lu par les messages d'erreur hors composants
   const changeLanguage = (value: Language) => { window.localStorage.setItem("nexus-language", value); setLanguage(value); if (session) void supabase.from("profiles").update({ preferred_language: value }).eq("id", session.user.id); };
@@ -139,8 +141,8 @@ export default function App() {
   return (
     <LanguageContext.Provider value={language}>
       <LanguageSetterContext.Provider value={changeLanguage}>
-      {!studentArea && <><a href="#contenu" className="skip">{pagesText[language].skip}</a><Header language={language} setLanguage={changeLanguage} dark={dark} toggleTheme={() => setDark(value => !value)} search={search} setSearch={setSearch} /></>}
-      <main id="contenu">
+      {!studentArea && <><a href="#contenu" className="skip">{pagesText[language].skip}</a><Header language={language} setLanguage={changeLanguage} dark={dark} toggleTheme={() => setDark(value => !value)} search={search} setSearch={setSearch} compact={moisePage} /></>}
+      <main id="contenu" className={moisePage ? "moise-page-shell" : undefined}>
         {!supabaseConfigured && <div className="wrap"><p className="notice error" role="alert">{pagesText[language].notConfigured}</p></div>}
         <Routes>
           <Route path="/" element={<Home language={language} search={search} />} />
@@ -170,7 +172,7 @@ export default function App() {
           <Route path="*" element={<section className="wrap page"><h1>{pagesText[language].notFound}</h1><p><Link to="/">{pagesText[language].backToHome}</Link></p></section>} />
         </Routes>
       </main>
-      {!studentArea && <footer className="site-footer"><div className="wrap footer-brand"><strong>🧬 NEXUS SCIENCE</strong><span>{pagesText[language].footer1}</span><span>{pagesText[language].footer2}</span></div></footer>}
+      {!studentArea && <footer className={moisePage ? "site-footer moise-site-footer" : "site-footer"}><div className="wrap footer-brand"><strong>🧬 NEXUS SCIENCE</strong><span>{pagesText[language].footer1}</span><span>{pagesText[language].footer2}</span></div></footer>}
       </LanguageSetterContext.Provider>
     </LanguageContext.Provider>
   );
