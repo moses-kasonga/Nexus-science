@@ -40,3 +40,28 @@
 .moise-assistant-error{margin:.65rem 0;color:#ffb4b4;font-size:.85rem}
 @media(max-width:560px){.moise-assistant{margin:1rem 0;padding:.9rem;border-radius:1.15rem}.moise-assistant-header{align-items:center}.moise-assistant-header p{max-width:15rem;line-height:1.4}.moise-new-chat{padding:.5rem .65rem;font-size:.74rem}.moise-message-list{min-height:160px;max-height:58vh}.moise-message{max-width:96%;padding:.85rem .9rem}.moise-message p{font-size:.9rem}.moise-assistant-form{gap:.45rem;padding:.5rem}.moise-attach,.moise-send{flex-basis:2.55rem;width:2.55rem;height:2.55rem}.moise-composer-main textarea{font-size:.9rem}}
 @media(prefers-reduced-motion:no-preference){.moise-message{animation:moise-message-in .18s ease-out}@keyframes moise-message-in{from{opacity:.65;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}}
+
+
+/* MOÏSE conversation gets the available viewport instead of a narrow fixed panel */
+.moise-assistant{width:100%;max-width:none;margin:0;padding:clamp(1rem,2.4vw,1.5rem)}
+.moise-message-list{max-height:min(72vh,900px);min-height:clamp(260px,48vh,560px)}
+.moise-assistant-intro{padding:.6rem 0 .8rem}
+@media(max-width:720px){
+  .moise-assistant{padding:12px;border-radius:16px}
+  .moise-assistant-header{gap:8px;padding-bottom:10px}
+  .moise-assistant-header>div{gap:9px}
+  .moise-assistant-mark{width:42px;height:42px;flex-basis:42px;border-radius:12px}
+  .moise-assistant-header h2{font-size:1.08rem}
+  .moise-assistant-header p{font-size:.76rem;line-height:1.35}
+  .moise-new-chat{padding:8px 11px;font-size:.74rem;white-space:nowrap}
+  .moise-assistant-intro{padding:10px 0;font-size:.8rem;line-height:1.45}
+  .moise-message-list{min-height:clamp(300px,56vh,640px);max-height:72vh;gap:10px;padding-bottom:12px}
+  .moise-message{max-width:100%;padding:12px 13px}
+  .moise-message p{font-size:.9rem;line-height:1.58}
+  .moise-assistant-form{margin-top:8px}
+}
+@media(max-width:390px){
+  .moise-assistant-header p{max-width:145px}
+  .moise-new-chat{padding:7px 9px;font-size:.7rem}
+  .moise-message-list{min-height:52vh}
+}
