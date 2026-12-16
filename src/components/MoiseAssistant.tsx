@@ -205,14 +205,12 @@ export default function MoiseAssistant({ role, accessToken }: { role: Role; acce
       {error && <p className="moise-assistant-error" role="alert">{error}</p>}
       <form className="moise-assistant-form" onSubmit={send}>
         <input ref={fileInputRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/gif" hidden disabled={sending || connected === false} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (!file) return; if (!allowedFiles.has(file.type)) { setError(t.fileType); return; } if (file.size > maxFileBytes) { setError(t.fileLimit); return; } setError(""); setPendingAttachment(file); }} />
+        <button type="button" className="moise-attach" onClick={() => fileInputRef.current?.click()} disabled={sending || connected === false} aria-label={t.attach} title={t.attach}>＋</button>
         <div className="moise-composer-main">
           <textarea value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={t.placeholder} rows={2} disabled={sending || connected === false} />
-          <div className="moise-composer-actions">
-            <button type="button" className="moise-attach" onClick={() => fileInputRef.current?.click()} disabled={sending || connected === false} aria-label={t.attach}>＋ {t.attach}</button>
-            {pendingAttachment && <span className="moise-pending-file">📎 {pendingAttachment.name} <button type="button" onClick={() => setPendingAttachment(null)} aria-label={t.removeFile}>×</button></span>}
-          </div>
+          {pendingAttachment && <span className="moise-pending-file">📎 {pendingAttachment.name} <button type="button" onClick={() => setPendingAttachment(null)} aria-label={t.removeFile}>×</button></span>}
         </div>
-        <button type="submit" disabled={sending || connected === false || (!draft.trim() && !pendingAttachment)}>{sending ? "…" : t.send}</button>
+        <button type="submit" className="moise-send" aria-label={t.send} disabled={sending || connected === false || (!draft.trim() && !pendingAttachment)}>{sending ? "…" : "➤"}</button>
       </form>
     </section>
   );
