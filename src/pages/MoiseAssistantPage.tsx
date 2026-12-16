@@ -14,7 +14,7 @@ export default function MoiseAssistantPage() {
   const { session, profile, loading } = useAuth();
   const language = useLanguage();
   const t = labels[language];
-  if (loading) return <section className="wrap page"><p className="muted" role="status">{t.loading}</p></section>;
+  if (loading) return <section className="wrap page moise-page"><p className="muted" role="status">{t.loading}</p></section>;
   if (!session) return <Navigate to="/connexion?retour=%2Fmoise" replace />;
   if (!profile || !["student", "teacher", "admin"].includes(profile.role)) return <Navigate to="/" replace />;
   return (
